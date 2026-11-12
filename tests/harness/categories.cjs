@@ -79,8 +79,9 @@ eval(src + `
   await page.locator("#txn-category").selectOption(pickId);
   await page.locator("#txn-amount").fill("12345");
   await page.locator("#txn-description").fill("Harness category item");
+  const savedFrom = await toastMark(page);
   await page.locator("form:has(#txn-amount) button[type=submit]").click();
-  await page.getByText("Saved on this device").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+  await toastLogged(page, "Saved on this device", { timeout: 8000, from: savedFrom });
 
   phase = "sync";
   offline = false;
