@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from "svelte";
+  import { isAuthRetryableFetchError } from "@supabase/supabase-js";
   import { supabase } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
@@ -91,6 +92,15 @@
 
     loading = true;
 
+    // Read before the first await: by the time a request fails, the parent has
+    // already cleared the transaction prop on close
+    const isEdit = !!transaction?.id;
+    const optimisticId = transaction?.id || `temp-${Date.now()}`;
+    // Failed responses are queued with this key, so a replay is deduped by the API
+    const idempotencyKey = generateIdempotencyKey();
+    const action = isEdit ? "update" : "create";
+    let handled = false;
+
     try {
       const transactionData: Record<string, string | number | undefined> = {
         ...form,
@@ -99,7 +109,6 @@
       };
 
       // Include ID for updates
-      const isEdit = !!transaction?.id;
       if (isEdit && transaction) {
         transactionData.id = transaction.id;
       }
@@ -107,7 +116,7 @@
       // Optimistic UI - dispatch immediately with proper ID
       const optimisticData = {
         ...transactionData,
-        id: transaction?.id || `temp-${Date.now()}`,
+        id: optimisticId,
         categories: form.category_id
           ? categories.find((c) => c.id === form.category_id)
           : null,
@@ -121,39 +130,66 @@
 
       if (isOffline) {
         // Queue for offline sync
-        const action = isEdit ? "update" : "create";
-        await queueTransaction(action, transactionData);
-        toast.success("Transaction saved offline. Will sync when online.");
+        await queueTransaction(action, transactionData, idempotencyKey);
+        toast.success("Saved on this device");
+        handled = true;
         return;
       }
 
       // Online - save to API in background
-      const { data: session } = await supabase.auth.getSession();
+      const { data: session, error: sessionError } =
+        await supabase.auth.getSession();
       const token = session.session?.access_token;
 
       if (!token) {
+        // A refresh that failed on the network keeps the stored session: queue it
+        if (isAuthRetryableFetchError(sessionError)) {
+          await queueTransaction(action, transactionData, idempotencyKey, "network");
+          toast.success("Saved on this device");
+          handled = true;
+          return;
+        }
         throw new Error("Authentication required");
       }
 
       const method = isEdit ? "PUT" : "POST";
-      const idempotencyKey = generateIdempotencyKey();
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-      const response = await fetch("/api/transactions", {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "Idempotency-Key": idempotencyKey,
-          "Cache-Control": "no-cache",
-        },
-        body: JSON.stringify(transactionData),
-        signal: controller.signal,
-      });
+      let response: Response;
+      try {
+        response = await fetch("/api/transactions", {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            "Idempotency-Key": idempotencyKey,
+            "Cache-Control": "no-cache",
+          },
+          body: JSON.stringify(transactionData),
+          signal: controller.signal,
+        });
+      } catch {
+        // No answer (dropped connection or timeout). The request may still have
+        // reached the server, so the queued replay reuses the same key.
+        clearTimeout(timeoutId);
+        await queueTransaction(action, transactionData, idempotencyKey, "network");
+        toast.success("Saved on this device");
+        handled = true;
+        return;
+      }
 
       clearTimeout(timeoutId);
+
+      // Gateway errors: the gateway answered without the app's result (504 may still have run).
+      // The replay reuses the same key, so a save that did land is not stored twice.
+      if ([502, 503, 504].includes(response.status)) {
+        await queueTransaction(action, transactionData, idempotencyKey, "network");
+        toast.success("Saved on this device");
+        handled = true;
+        return;
+      }
 
       if (!response.ok) {
         const error = await response.json();
@@ -172,14 +208,12 @@
       toast.success(successMsg);
     } catch (error) {
       console.error("Transaction save failed:", error);
+      // Server rejected it (or no session): take the optimistic row back out
+      if (!handled) dispatch("failed", { id: optimisticId, isEdit });
 
-      if (error instanceof Error && error.name === "AbortError") {
-        toast.error("Request timed out. Please try again.");
-      } else {
-        toast.error(
-          `Failed to save: ${error instanceof Error ? error.message : "Unknown error"}`,
-        );
-      }
+      toast.error(
+        `Failed to save: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
     } finally {
       loading = false;
     }
