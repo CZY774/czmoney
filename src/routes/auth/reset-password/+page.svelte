@@ -47,7 +47,7 @@
     if (error) {
       toast.error(error.message);
     } else {
-      toast.success("Password updated successfully!");
+      toast.success("Password updated");
       await supabase.auth.signOut();
       setTimeout(() => goto(resolve("/auth/login")), 1500);
     }
