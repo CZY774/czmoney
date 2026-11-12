@@ -12,13 +12,15 @@
   import Skeleton from "$lib/components/Skeleton.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { get } from "idb-keyval";
+  import { loadCategories as loadCategoryList } from "$lib/services/categories";
+  import type { Category } from "$lib/types";
   import { localMonthString } from "$lib/utils/localDate";
   import { addTransactionRequested } from "$lib/stores/addTransaction";
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
 
   let user: { id: string } | null = null;
   let transactions: Array<Record<string, unknown>> = [];
-  let categories: Array<{ id: string; name: string; type: string }> = [];
+  let categories: Category[] = [];
   let dataLoading = true;
   let showForm = false;
   let editingTransaction: {
@@ -92,15 +94,7 @@
 
   async function loadCategories() {
     if (!user) return;
-    const { data } = await supabase
-      .from("categories")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("name");
-
-    if (data) {
-      categories = data;
-    }
+    categories = await loadCategoryList(user.id);
   }
 
   async function loadTransactions() {
@@ -576,6 +570,7 @@
 <!-- Transaction Form Modal -->
 <TransactionForm
   bind:isOpen={showForm}
+  categories={categories}
   transaction={editingTransaction}
   on:success={handleFormSuccess}
   on:close={() => {
