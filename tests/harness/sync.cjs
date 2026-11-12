@@ -59,8 +59,9 @@ eval(src + `
     await sleep(800);
     await page.locator("#txn-amount").fill("12345");
     await page.locator("#txn-description").fill(description);
+    const from = await toastMark(page);
     await page.locator("form:has(#txn-amount) button[type=submit]").click();
-    return seen("Saved on this device", 8000);
+    return toastLogged(page, "Saved on this device", { timeout: 8000, from });
   };
 
   // 1
@@ -74,13 +75,14 @@ eval(src + `
   await sleep(1000);
   await context.setOffline(false);
   await sleep(3500);
-  check("2 flap: no offline toast", (await page.getByText("You're offline").count()) === 0);
+  check("2 flap: no offline toast", (await toastLoggedCount(page, "You're offline")) === 0);
 
   // 3
+  const from3 = await toastMark(page);
   await context.setOffline(true);
   await sleep(3500);
   const h3 = await header();
-  const toast3 = await seen("You're offline", 1000);
+  const toast3 = await toastLogged(page, "You're offline", { timeout: 1000, from: from3 });
   check("3 offline label and toast", h3.includes("Offline") && toast3, JSON.stringify(h3));
 
   // 4
@@ -89,8 +91,9 @@ eval(src + `
 
   // 5
   apiMode = "fail";
+  const from5 = await toastMark(page);
   await context.setOffline(false);
-  const err5 = await seen("1 transaction could not be synced", 10000);
+  const err5 = await toastLogged(page, "1 transaction could not sync", { timeout: 10000, from: from5 });
   const h5 = await header();
   check("5 error toast after failed send", err5);
   check("5 header shows 1 not synced", h5.includes("1 not synced"), JSON.stringify(h5));
@@ -116,8 +119,9 @@ eval(src + `
 
   // 8
   apiMode = "ok";
+  const from8 = await toastMark(page);
   await page.getByRole("button", { name: "Retry", exact: true }).first().click();
-  const synced8 = await seen("Transaction synced", 6000, true);
+  const synced8 = await toastLogged(page, "Transaction synced", { exact: true, timeout: 6000, from: from8 });
   await sleep(800);
   const row8Gone = await gone("Harness offline item");
   const h8 = await header();
@@ -130,8 +134,9 @@ eval(src + `
   const saved9 = await addOffline("Harness item two");
   check("9a saved offline toast", saved9);
   apiMode = "fail";
+  const from9 = await toastMark(page);
   await context.setOffline(false);
-  const err9 = await seen("1 transaction could not be synced", 10000);
+  const err9 = await toastLogged(page, "1 transaction could not sync", { timeout: 10000, from: from9 });
   check("9b error toast", err9);
   await page.locator('a[aria-label="Settings"]').first().click();
   await page.getByRole("heading", { name: "Offline sync" }).waitFor({ timeout: 10000 });
@@ -151,7 +156,7 @@ eval(src + `
   await context.setOffline(false);
   events.push("reload");
   await page.reload({ waitUntil: "domcontentloaded" });
-  const synced10 = await seen("1 transaction synced", 5000);
+  const synced10 = await toastLogged(page, "1 transaction synced", { timeout: 5000 });
   await sleep(800);
   const h10 = await header();
   // The online event can send the queue from the old page before the reload commits; its toast then dies with the page
@@ -173,7 +178,7 @@ eval(src + `
   const page2 = await context.newPage();
   page2.on("pageerror", (e) => errors.push(String(e.message).slice(0, 160)));
   await page2.goto(BASE + "/", { waitUntil: "domcontentloaded" });
-  const synced10d = await page2.getByText("1 transaction synced").first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+  const synced10d = await toastLogged(page2, "1 transaction synced", { timeout: 5000 });
   await page2.waitForTimeout(800);
   const h10d = (await page2.locator("header").first().innerText()).replace(/\s+/g, " ").trim();
   check("10e fresh page startup sync toast within 5s", synced10d && !/not synced/.test(h10d), JSON.stringify(h10d));
