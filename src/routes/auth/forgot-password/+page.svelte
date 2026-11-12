@@ -25,7 +25,7 @@
       toast.error(error.message);
     } else {
       emailSent = true;
-      toast.success("Password reset link sent! Check your email.");
+      toast.success("Reset link sent");
     }
   }
 </script>
