@@ -271,7 +271,7 @@
 
   async function generateAISummary(forceRefresh = false) {
     if (!monthlyData.transactions.length) {
-      toast.warning("No transactions found for this month");
+      toast.warning("No transactions this month");
       return;
     }
 
@@ -310,7 +310,7 @@
       if (user) {
         writePageCache(`reports-ai:${user.id}:${selectedMonth}`, { summary: aiSummary, generatedAt: aiGeneratedAt, isStale: aiIsStale });
       }
-      toast.success("AI summary generated successfully!");
+      toast.success("AI summary ready");
     } catch (error) {
       console.error("AI summary error:", error);
       aiSummary = "";
