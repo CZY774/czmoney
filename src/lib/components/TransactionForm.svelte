@@ -5,8 +5,10 @@
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
   import { toast } from "$lib/stores/toast";
   import { localDateString } from "$lib/utils/localDate";
+  import type { Category } from "$lib/types";
 
   export let isOpen = false;
+  export let categories: Category[] = [];
   export let transaction: {
     id?: string;
     txn_date: string;
@@ -26,12 +28,6 @@
     description: "",
   };
 
-  let categories: Array<{
-    id: string;
-    name: string;
-    type: string;
-    user_id: string;
-  }> = [];
   let loading = false;
   let user: { id: string } | null = null;
   let isOffline = false;
@@ -50,10 +46,6 @@
       const { data } = await supabase.auth.getSession();
       if (disposed) return;
       user = data.session?.user || null;
-
-      if (user) {
-        await loadCategories();
-      }
       if (disposed) return;
 
       // Monitor online status
@@ -82,19 +74,6 @@
       amount: transaction.amount.toString(),
       description: transaction.description || "",
     };
-  }
-
-  async function loadCategories() {
-    if (!user) return;
-    const { data } = await supabase
-      .from("categories")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("name");
-
-    if (data) {
-      categories = data;
-    }
   }
 
   async function handleSubmit() {
