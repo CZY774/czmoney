@@ -42,15 +42,28 @@ Two paths default to this machine and can be overridden:
 | `sync.cjs` | Offline queue with `context.setOffline` and a mocked `/api/transactions` that can succeed, fail or fail slowly: no label when synced, offline toast after 3s but not on a 1s flap, failed sends stay queued after four runs, Retry, Discard, sync on startup, and two race cases (discard during a send, Retry during a run) | `ALL OK: true` |
 | `categories.cjs` | `/transactions` requests the categories table once on mount (online); offline, the categories request is aborted and "+" still lists the expense categories; a transaction added offline syncs with the chosen `category_id` | `ALL OK: true` |
 | `flaky.cjs` | Add form and queue on a flaky connection (Playwright fake clock, so the 15s timeouts and the retry backoff are skipped): network failure, hung request, 503 and an unrefreshable session are queued as "network" and retried by the timer with the same Idempotency-Key, with a 30s step after a second 503; a stalled retry is cut off after 15s; a 400 removes the row and queues nothing; a 500 is not retried and a visibility change sends nothing; a queued row stays listed with "Not synced" (no edit or delete) across a client-side navigation while offline and becomes one server row after a sync; Settings "Sync now" while unreachable shows the retry warning; a list read that fails during a retry keeps the rows on screen and in the page cache | `ALL OK: true` |
+| `toast.cjs <outDir>` | Toast placement at 390 (8px above the nav, equal side gaps, height, no overflow at 280 and 390), signed out on `/auth/login` (16px above the bottom) and at 1440 (24px from the right and bottom edges); timing (1.2s present, 1.8s gone; error 6s present, 8.8s gone; action toast 6s present); one toast at a time; tap dismisses in under 300ms and the action runs its callback; the Z line (part drawn at 200ms, hidden and bar shrinking at 600ms); reduced motion (no pen animation, toast still appears and leaves); an online add logs no toast and the new row animates; screenshots in `<outDir>` | `ALL OK: true` (2026-11-13) |
 | `sheet.cjs <out.png> <maxHeight> <img...>` | Utility: tiles screenshots side by side into one image | writes the image |
+
+## Toast checks
+
+`mock()` installs `toastRecorder` in every context. It runs as an init script,
+watches the DOM with a MutationObserver and pushes each toast's text and kind
+into `window.__toasts`. Checks read that log instead of the screen, because a
+toast leaves about 1.6s after it shows. The log grows for the life of a page,
+so a check that must see a new toast takes `toastMark(page)` before its action
+and passes that index as `from`. Otherwise an earlier toast with the same text
+would satisfy it. `flaky.cjs` keeps its own equivalent log (`window.__toastLog`).
 
 ## How the files depend on each other
 
-`form.cjs` starts with a copy of the first 196 lines of `shoot.cjs` (browser
-setup, fixtures and mocks), then adds the form check after the
-`// ---- form check` marker. `nav`, `order`, `period`, `revisit`, `active`,
-`info`, `logout`, `sync`, `categories` and `flaky` read `form.cjs`, keep everything above that
-marker, and `eval` it with their own check appended.
+`form.cjs` starts with a copy of everything in `shoot.cjs` above its checks
+(browser setup, fixtures, mocks and the toast recorder), then adds the form
+check after the `// ---- form check` marker. `nav`, `order`, `period`, `revisit`,
+`active`, `info`, `logout`, `sync`, `categories`, `flaky` and `toast` read
+`form.cjs`, keep everything above that marker, and `eval` it with their own
+check appended. The toast log helpers (`toastMark`, `toastLogged`,
+`toastLoggedCount`) live above the marker too.
 
 `sync.cjs` only works against the dev server. Step 12 imports
 `/src/lib/services/sync.ts` inside the page, which only Vite serves, to drive
