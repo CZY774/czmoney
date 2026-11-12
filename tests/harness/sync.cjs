@@ -60,7 +60,7 @@ eval(src + `
     await page.locator("#txn-amount").fill("12345");
     await page.locator("#txn-description").fill(description);
     await page.locator("form:has(#txn-amount) button[type=submit]").click();
-    return seen("saved offline", 8000);
+    return seen("Saved on this device", 8000);
   };
 
   // 1
