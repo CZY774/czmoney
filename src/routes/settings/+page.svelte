@@ -308,6 +308,8 @@
         toast.success(`Successfully synced ${result.synced} transactions`);
       } else if (result.failed > 0) {
         toast.error(`Failed to sync ${result.failed} transactions`);
+      } else if (result.unreachable > 0) {
+        toast.warning("Could not reach the server. It will retry automatically.");
       } else {
         toast.info("No transactions to sync");
       }
