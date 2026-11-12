@@ -2,6 +2,21 @@ import { get, set, del, keys } from "idb-keyval";
 import { supabase } from "./supabase";
 import { generateIdempotencyKey } from "$lib/utils/idempotency";
 import { logError } from "./errorHandler";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+
+// "network": no usable answer. The request threw or timed out, the session
+// could not be refreshed for a network reason, or a gateway answered 502, 503 or 504.
+// "server": the server answered with an error, or there is no session.
+export type FailureKind = "network" | "server";
+
+// Same limit as the add form, so a stalled connection counts as a network failure
+const SEND_TIMEOUT_MS = 15000;
+const GATEWAY_ERRORS = [502, 503, 504];
+
+// Items the timer may send again: never tried, or no response last time
+function isRetryable(item: { retryCount?: number; lastFailure?: FailureKind }) {
+  return !item.retryCount || item.lastFailure === "network";
+}
 
 interface PendingTransaction {
   id: string;
@@ -11,6 +26,7 @@ interface PendingTransaction {
   timestamp: number;
   retryCount?: number;
   lastError?: string;
+  lastFailure?: FailureKind;
 }
 
 export interface PendingItem {
@@ -19,21 +35,25 @@ export interface PendingItem {
   data: Record<string, unknown>;
   retryCount: number;
   lastError?: string;
+  lastFailure?: FailureKind;
   timestamp: number;
 }
 
 export interface SyncResult {
   synced: number;
   failed: number;
+  unreachable: number;
 }
 
-// Queue transaction for offline sync
+// Queue transaction for offline sync. The caller passes the key of a request
+// that already went out, so the replay is deduped by the API.
 export async function queueTransaction(
   action: "create" | "update" | "delete",
   data: Record<string, unknown>,
+  idempotencyKey: string = generateIdempotencyKey(),
+  lastFailure?: FailureKind,
 ) {
   const id = `pending_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  const idempotencyKey = generateIdempotencyKey();
 
   const pending: PendingTransaction = {
     id,
@@ -42,6 +62,7 @@ export async function queueTransaction(
     action,
     timestamp: Date.now(),
     retryCount: 0,
+    lastFailure,
   };
 
   await set(id, pending);
@@ -66,10 +87,12 @@ async function recordFailure(
   key: string,
   pending: PendingTransaction,
   lastError: string,
+  lastFailure: FailureKind,
 ) {
   if ((await get(key)) === undefined) return;
   pending.retryCount = (pending.retryCount || 0) + 1;
   pending.lastError = lastError;
+  pending.lastFailure = lastFailure;
   await set(key, pending);
 }
 
@@ -77,94 +100,142 @@ async function sendPending(
   pending: PendingTransaction,
   token: string,
 ): Promise<Response> {
-  switch (pending.action) {
-    case "create":
-      return fetch("/api/transactions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "Idempotency-Key": pending.idempotencyKey,
-        },
-        body: JSON.stringify(pending.data),
-      });
-    case "update":
-      return fetch("/api/transactions", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "Idempotency-Key": pending.idempotencyKey,
-        },
-        body: JSON.stringify(pending.data),
-      });
-    case "delete":
-      return fetch("/api/transactions", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ id: pending.data.id }),
-      });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  try {
+    switch (pending.action) {
+      case "create":
+        return await fetch("/api/transactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            "Idempotency-Key": pending.idempotencyKey,
+          },
+          body: JSON.stringify(pending.data),
+          signal: controller.signal,
+        });
+      case "update":
+        return await fetch("/api/transactions", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            "Idempotency-Key": pending.idempotencyKey,
+          },
+          body: JSON.stringify(pending.data),
+          signal: controller.signal,
+        });
+      case "delete":
+        return await fetch("/api/transactions", {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ id: pending.data.id }),
+          signal: controller.signal,
+        });
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-// Sends one queued item. Returns true when it was accepted and removed.
-async function syncOne(key: string): Promise<boolean> {
+// "gone": the item was discarded while the run was going, so it is not counted
+type Outcome = "synced" | "gone" | FailureKind;
+
+// Sends one queued item and reports what happened to it
+async function syncOne(key: string): Promise<Outcome> {
   let pending: PendingTransaction | undefined;
   try {
     pending = await get<PendingTransaction>(key);
-    if (!pending) return false;
+    if (!pending) return "gone";
 
-    const { data: session } = await supabase.auth.getSession();
+    const { data: session, error: sessionError } =
+      await supabase.auth.getSession();
     const token = session.session?.access_token;
     if (!token) {
-      await recordFailure(key, pending, "Not signed in");
-      return false;
+      // A refresh that failed on the network keeps the stored session, so try again later
+      if (isAuthRetryableFetchError(sessionError)) {
+        await recordFailure(
+          key,
+          pending,
+          "Could not refresh session",
+          "network",
+        );
+        return "network";
+      }
+      await recordFailure(key, pending, "Not signed in", "server");
+      return "server";
     }
 
-    const response = await sendPending(pending, token);
+    let response: Response;
+    try {
+      response = await sendPending(pending, token);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await recordFailure(key, pending, message, "network").catch(
+        () => undefined,
+      );
+      return "network";
+    }
+
     if (response.ok) {
       await del(key);
-      return true;
+      return "synced";
     }
 
-    await recordFailure(key, pending, `HTTP ${response.status}`);
-    return false;
+    const failure: FailureKind = GATEWAY_ERRORS.includes(response.status)
+      ? "network"
+      : "server";
+    await recordFailure(key, pending, `HTTP ${response.status}`, failure);
+    return failure;
   } catch (error) {
     logError(error, "Sync Transaction");
     if (pending) {
       const message = error instanceof Error ? error.message : String(error);
-      await recordFailure(key, pending, message).catch(() => undefined);
+      await recordFailure(key, pending, message, "server").catch(
+        () => undefined,
+      );
     }
-    return false;
+    return "server";
   }
 }
 
 let inFlight: Promise<SyncResult> | null = null;
 
-async function runSync(): Promise<SyncResult> {
-  if (!navigator.onLine) return { synced: 0, failed: 0 };
+async function runSync(retryableOnly: boolean): Promise<SyncResult> {
+  if (!navigator.onLine) return { synced: 0, failed: 0, unreachable: 0 };
 
   const pendingKeys = (await keys()).filter(isPendingKey).map(String);
 
   let synced = 0;
   let failed = 0;
+  let unreachable = 0;
   for (const key of pendingKeys) {
-    if (await syncOne(key)) synced++;
-    else failed++;
+    if (retryableOnly) {
+      const item = await get<PendingTransaction>(key);
+      if (item && !isRetryable(item)) continue;
+    }
+    const outcome = await syncOne(key);
+    if (outcome === "synced") synced++;
+    else if (outcome === "network") unreachable++;
+    else if (outcome === "server") failed++;
   }
 
   notifyQueueChanged();
-  return { synced, failed };
+  return { synced, failed, unreachable };
 }
 
 // Process all pending transactions. A run that is already in progress is
 // shared rather than started again.
-export function syncPendingTransactions(): Promise<SyncResult> {
+// retryableOnly skips items the server rejected, so a timed retry never resends them
+export function syncPendingTransactions(
+  options: { retryableOnly?: boolean } = {},
+): Promise<SyncResult> {
   if (!inFlight) {
-    inFlight = runSync().finally(() => {
+    inFlight = runSync(options.retryableOnly ?? false).finally(() => {
       inFlight = null;
     });
   }
@@ -186,9 +257,17 @@ export async function listPendingTransactions(): Promise<PendingItem[]> {
       data: p.data,
       retryCount: p.retryCount || 0,
       lastError: p.lastError,
+      lastFailure: p.lastFailure,
       timestamp: p.timestamp,
     }))
     .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+// True when a queued item has never been tried, or last failed without a
+// response. Items the server answered with an error are left for the user.
+export async function hasRetryableItems(): Promise<boolean> {
+  const items = await listPendingTransactions();
+  return items.some(isRetryable);
 }
 
 // Sends one queued item again. Returns false when offline or when it fails.
@@ -201,9 +280,9 @@ export async function retryPendingTransaction(id: string): Promise<boolean> {
     notifyQueueChanged();
     return true;
   }
-  const ok = await syncOne(id);
+  const outcome = await syncOne(id);
   notifyQueueChanged();
-  return ok;
+  return outcome === "synced";
 }
 
 // Removes one queued item without sending it
