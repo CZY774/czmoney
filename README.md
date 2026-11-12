@@ -31,9 +31,10 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Reports page with CSV and PDF export.
 - Supabase Realtime subscriptions for transaction refresh.
 - Basic PWA support through a SvelteKit service worker, web manifest, and app icons.
-- Offline viewing for previously cached dashboard and transaction data.
-- Offline queue for transaction create and update operations.
-- Toast notifications, confirmation dialogs, onboarding modal, empty states, and setup checklist.
+- Offline viewing for previously cached dashboard and transaction data. The add form keeps the category list from the last online visit to Transactions, stored in IndexedDB.
+- Offline queue for transaction create and update operations. A save made online is queued too when it gets no usable answer: the request fails, runs past 15 seconds, gets a 502, 503 or 504, or the session cannot be refreshed. Those saves retry after 15, 30 and 60 seconds, then every 120 seconds, and when the app comes back to the foreground. Until they reach the server, the transaction list shows them with "Not synced" and without Edit or Delete. Other errors are not retried on their own: in the form they remove the row and show the error, and in the queue they wait in Settings for Retry or Discard.
+- Toasts: one at a time, above the bottom bar on phones and at the bottom right from 768px. A toast stays for 1 second, or 8 seconds for errors and toasts with a button, and a tap dismisses it. Saving a transaction while online shows no toast; the new or edited row is highlighted instead.
+- Confirmation dialogs, onboarding modal, empty states, and setup checklist.
 
 ## Limits
 
@@ -41,8 +42,9 @@ This repository is intentionally documented conservatively. Do not claim financi
 - The database schema is managed outside this repository. Keep `src/lib/types/database.ts` synchronized with the actual Supabase schema.
 - Some client-side flows call Supabase directly and rely on Row Level Security. Server API hardening does not cover every user action.
 - The AI cache currently uses transaction count as a staleness signal, so edits that do not change the transaction count may require manual refresh.
-- Offline support is limited to cached views and queued transaction create/update actions. Initial authentication and fresh data loading require internet access.
-- There is no committed automated test suite yet.
+- Offline support is limited to cached views and queued transaction create/update actions. Initial authentication, fresh data loading, and deleting a transaction require internet access.
+- If the access token has expired on a weak signal, a save waits until the Supabase client stops retrying the session refresh before it is queued. Reading `@supabase/auth-js` 2.75.0 puts that at about 25 to 30 seconds; it has not been measured on a phone.
+- There is no `npm test`. `tests/harness/` holds Playwright scripts that are run by hand against the dev server with Supabase and `/api` mocked. They need a `playwright-core` install outside this repository; see `tests/harness/README.md`.
 
 ## Project Structure
 
@@ -53,7 +55,7 @@ src/
     config/            Validation, timeout, and cache constants
     middleware/        Server-side auth helper
     security/          Rate limiting and validation helpers
-    services/          Supabase, sync, realtime, PDF, update, and error services
+    services/          Supabase, sync, category cache, realtime, PDF, update, and error services
     stores/            Toast store
     types/             App and database TypeScript types
     utils/             Idempotency, performance, and idle logout helpers
@@ -131,12 +133,12 @@ If `npm run build` behaves differently on Windows/WSL, verify the same commit in
 - Transaction and AI summary endpoints use Zod validation.
 - Transaction descriptions and string fields are sanitized server-side for API writes.
 - Transaction API requests use rate limiting with Upstash Redis when configured, with in-memory fallback for development.
-- Transaction create/update requests support idempotency keys.
+- Transaction create/update requests support idempotency keys. A queued save reuses the key of its first attempt, and the server keeps a successful response for 24 hours (in Upstash Redis when configured, otherwise in memory). A retry of a save that already finished on the server gets that stored response instead of a second insert.
 - Browser-accessible Supabase operations must be protected by the Supabase RLS policies in the deployed database.
 
 ## Known Review Items
 
-- Add automated tests for transaction API behavior, offline sync, and AI summary cache invalidation.
+- Add automated tests for transaction API behavior and AI summary cache invalidation. Offline sync is checked only by the hand-run harness (`sync.cjs`, `flaky.cjs`), not in CI.
 - Review bundle size after each large dependency addition.
 - Recheck `npm audit` output before deployment.
 - Keep README claims aligned with implementation.
