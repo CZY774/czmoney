@@ -85,9 +85,7 @@
       offlineToastTimer = null;
       if (!isOffline || offlineToastShown) return;
       offlineToastShown = true;
-      toast.warning(
-        "You're offline. New transactions stay on this device until you're back online.",
-      );
+      toast.warning("You're offline");
     }, 3000);
   }
 
@@ -150,8 +148,8 @@
       if (failed > 0) {
         toast.error(
           failed === 1
-            ? "1 transaction could not be synced. It stays on this device; retry from Settings."
-            : `${failed} transactions could not be synced. They stay on this device; retry from Settings.`,
+            ? "1 transaction could not sync"
+            : `${failed} transactions could not sync`,
           undefined,
           { label: "Settings", callback: () => goto(resolve("/settings")) },
         );
@@ -298,7 +296,7 @@
     const { hasUpdate } = await checkForUpdates();
     if (hasUpdate) {
       toast.info(
-        "A new version is available! Refresh to update.",
+        "Refresh to update",
         "Update Available",
         {
           label: "Refresh",
