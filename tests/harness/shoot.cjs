@@ -109,7 +109,28 @@ function trends(period) {
 const json = (route, body, status = 200, headers = {}) =>
   route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "content-range", ...headers }, body: JSON.stringify(body) });
 
+// Logs every toast as it is added: text, kind and time. Read it from window.__toasts.
+// Checks read the log, not the DOM, because a toast leaves the screen about 1.6s after it shows.
+const toastRecorder = function () {
+  window.__toasts = [];
+  const logged = new WeakSet();
+  const scan = (node) => {
+    const els = node.matches && node.matches(".toast") ? [node] : [];
+    if (node.querySelectorAll) els.push(...node.querySelectorAll(".toast"));
+    for (const el of els) {
+      if (logged.has(el)) continue;
+      logged.add(el);
+      const text = (el.querySelector(".text")?.textContent || "").replace(/\s+/g, " ").trim();
+      window.__toasts.push({ text, kind: el.dataset.kind, t: Date.now() });
+    }
+  };
+  new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) if (n instanceof Element) scan(n);
+  }).observe(document, { childList: true, subtree: true });
+};
+
 async function mock(context) {
+  await context.addInitScript(toastRecorder);
   await context.route(`${SUPA}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
