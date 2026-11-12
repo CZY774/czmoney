@@ -10,6 +10,7 @@
     getSyncStatus,
     syncPendingTransactions,
     clearTransactionCache,
+    hasRetryableItems,
   } from "$lib/services/sync";
   import Toast from "$lib/components/Toast.svelte";
   import WelcomeModal from "$lib/components/WelcomeModal.svelte";
@@ -28,6 +29,8 @@
   injectAnalytics();
 
   let user: { id: string; email?: string } | null = null;
+  // Sign-out in any path sets user to null, which stops the retry timer
+  $: if (!user) clearRetryTimer();
   let loading = true;
   let syncStatus = { pending: 0, lastSync: null };
   let isOffline = false;
@@ -40,6 +43,39 @@
   let offlineToastTimer: ReturnType<typeof setTimeout> | null = null;
   let offlineToastShown = false;
   let autoSyncRunning = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  // Waits before each timed retry while the network is unreachable
+  const RETRY_DELAYS = [15000, 30000, 60000, 120000];
+  let retryStep = 0;
+
+  function clearRetryTimer() {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  // Queues stuck on a dropped connection are retried here, since the browser
+  // may never fire "online" on a weak signal. Items the server rejected wait
+  // for Retry in Settings.
+  async function scheduleRetry() {
+    if (retryTimer || autoSyncRunning || !user || !navigator.onLine) return;
+    if (!(await hasRetryableItems())) return;
+    // Re-check: the state may have changed while the lookup ran
+    if (retryTimer || autoSyncRunning || !navigator.onLine) return;
+
+    const delay = RETRY_DELAYS[Math.min(retryStep, RETRY_DELAYS.length - 1)];
+    retryStep++;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void autoSync({ retryableOnly: true });
+    }, delay);
+  }
+
+  // Returning to the app only sends items that can be retried, so a rejected
+  // item does not raise the error toast again
+  async function handleVisibilityAutoSync() {
+    if (document.visibilityState !== "visible") return;
+    if (await hasRetryableItems()) void autoSync({ retryableOnly: true });
+  }
 
   // Shows the offline notice only when the outage lasts a few seconds, so a
   // brief connection flap stays quiet
@@ -73,24 +109,33 @@
   function handleOffline() {
     isOffline = true;
     startOfflineToastTimer();
+    clearRetryTimer();
   }
 
   function handleSyncStatusChanged() {
     updateSyncStatus();
+    void scheduleRetry();
   }
 
   // Sends the queue when online and reports the result. Silent when nothing is pending.
   // The guard stops two close calls from both showing the result toast.
-  async function autoSync() {
+  async function autoSync(options: { retryableOnly?: boolean } = {}) {
     if (autoSyncRunning) return;
     if (!user || !navigator.onLine) return;
     autoSyncRunning = true;
+    // This run replaces any retry that was waiting
+    clearRetryTimer();
 
+    let unreachable = 0;
     try {
       const before = await getSyncStatus();
       if (before.pending === 0) return;
 
-      const { synced, failed } = await syncPendingTransactions();
+      const result = await syncPendingTransactions({
+        retryableOnly: options.retryableOnly,
+      });
+      const { synced, failed } = result;
+      unreachable = result.unreachable;
 
       if (synced > 0) {
         await set("lastSync", Date.now());
@@ -116,10 +161,15 @@
     } finally {
       autoSyncRunning = false;
     }
+
+    // A run with no unreachable items resets the backoff
+    if (unreachable === 0) retryStep = 0;
+    void scheduleRetry();
   }
 
   onMount(() => {
     window.addEventListener("syncStatusChanged", handleSyncStatusChanged);
+    document.addEventListener("visibilitychange", handleVisibilityAutoSync);
 
     async function initializeClient() {
       // Register service worker with update detection
@@ -192,6 +242,8 @@
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("syncStatusChanged", handleSyncStatusChanged);
       clearOfflineToastTimer();
+      clearRetryTimer();
+      document.removeEventListener("visibilitychange", handleVisibilityAutoSync);
       stopIdleTimer();
     };
   });
