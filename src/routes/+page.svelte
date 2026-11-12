@@ -9,7 +9,6 @@
   import EmptyState from "$lib/components/EmptyState.svelte";
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
   import { get, set } from "idb-keyval";
-  import { toast } from "$lib/stores/toast";
   import { CHART_OTHER_LABEL, CHART_TOP_N } from "$lib/config/chartPalette";
   import { localDateString } from "$lib/utils/localDate";
   import { requestAddTransaction } from "$lib/stores/addTransaction";
@@ -186,8 +185,7 @@
     }
 
     if (!navigator.onLine) {
-      if (cached) toast.info("Showing cached data (offline)");
-      else dataLoading = false;
+      if (!cached) dataLoading = false;
       return;
     }
 
