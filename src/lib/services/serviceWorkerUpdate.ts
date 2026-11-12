@@ -51,7 +51,7 @@ export function registerServiceWorkerUpdateHandler() {
 }
 
 function showUpdateNotification(refresh: () => void) {
-  toast.info("Update available! Click to refresh.", "New Version", {
+  toast.info("Update ready", "New Version", {
     label: "Refresh",
     callback: refresh,
   });
