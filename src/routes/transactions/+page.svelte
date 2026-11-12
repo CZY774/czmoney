@@ -14,7 +14,7 @@
   import { debounce } from "$lib/utils/perf";
   import { toast } from "$lib/stores/toast";
   import Skeleton from "$lib/components/Skeleton.svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { get } from "idb-keyval";
   import { loadCategories as loadCategoryList } from "$lib/services/categories";
   import type { Category } from "$lib/types";
@@ -58,7 +58,7 @@
   const debouncedLoadTransactions = debounce(loadTransactions, 300);
 
   // Queue changes and syncs (including the one that follows a queued save) reload the list
-  const debouncedSyncReload = debounce(() => loadRows(true), 300);
+  const debouncedSyncReload = debounce(() => loadRows(), 300);
   function handleSyncStatusChanged() {
     debouncedSyncReload();
   }
@@ -140,14 +140,13 @@
   }
 
   async function loadTransactions() {
-    await loadRows(false);
+    await loadRows();
   }
 
   // Server rows last put on screen (page cache, offline cache or a fetch), without queued rows
   let shownServerRows: Array<Record<string, unknown>> | null = null;
 
-  // quiet: a reload after a sync or a queued save, so the offline notice is not repeated
-  async function loadRows(quiet: boolean) {
+  async function loadRows() {
     if (!user) return;
 
     // Try loading from cache if offline
@@ -157,7 +156,6 @@
         shownServerRows = cached.data;
         transactions = await withQueuedRows(cached.data);
         dataLoading = false;
-        if (!quiet) toast.info('Showing cached data (offline)');
         return;
       }
     }
@@ -309,7 +307,7 @@
       // Success - clear cache and notify
       await clearTransactionCache();
       window.dispatchEvent(new CustomEvent("transactionUpdated"));
-      toast.success("Transaction deleted successfully");
+      toast.success("Transaction deleted");
     } catch (error) {
       // Rollback on any error
       transactions = backup;
@@ -344,6 +342,26 @@
     showForm = true;
   }
 
+  // Rows just added or edited flash once. Keyed by row key, not id, so a temp row
+  // that gets its real id keeps its flash instead of restarting it.
+  const freshRows = new SvelteMap<string, "new" | "edit">();
+  function markFresh(key: string, kind: "new" | "edit") {
+    freshRows.set(key, kind);
+    // A later mark of the same row has its own timer, so only the newest one clears it
+    const timer = setTimeout(() => {
+      if (freshTimers.get(key) === timer) {
+        freshTimers.delete(key);
+        freshRows.delete(key);
+      }
+    }, 1200);
+    freshTimers.set(key, timer);
+  }
+  const freshTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
+
+  function rowKey(t: Record<string, unknown>): string {
+    return (t._key as string | undefined) ?? (t.id as string);
+  }
+
   async function handleFormSuccess(event: CustomEvent) {
     const txn = event.detail;
     const operationId = txn.id || `temp-${Date.now()}`;
@@ -358,11 +376,14 @@
       transactions = transactions.map((t) =>
         t.id === editId ? { ...t, ...txn } : t,
       );
+      markFresh(editId, "edit");
     } else {
       // CREATE: Add new transaction only if not already exists
       const exists = transactions.some((t) => t.id === operationId);
       if (!exists) {
-        transactions = [txn, ...transactions];
+        // The row key stays the temp id after the real id arrives, so the element and its flash survive
+        transactions = [{ ...txn, _key: operationId }, ...transactions];
+        markFresh(operationId, "new");
       }
     }
 
@@ -557,8 +578,12 @@
           {formatDay(day)}
         </h3>
         <ul>
-          {#each items as transaction (transaction.id)}
-            <li class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 border-t border-border py-3.5">
+          {#each items as transaction (rowKey(transaction))}
+            <li
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 border-t border-border py-3.5"
+              class:fresh={freshRows.has(rowKey(transaction))}
+              class:added={freshRows.get(rowKey(transaction)) === "new"}
+            >
               <div class="min-w-0">
                 <p class="truncate text-[15px]">{transaction.description || "No description"}</p>
                 <p class="mt-0.5 text-[13px] text-ink-3">
@@ -672,3 +697,34 @@
     transactionToDelete = null;
   }}
 />
+
+<style>
+  /* Row flash: no animation under reduced motion (the rules are inside the no-preference query) */
+  @media (prefers-reduced-motion: no-preference) {
+    .fresh {
+      animation: fresh-glow 1100ms ease-out both;
+    }
+
+    .fresh.added {
+      animation:
+        fresh-in 220ms ease-out both,
+        fresh-glow 1100ms ease-out both;
+    }
+  }
+
+  @keyframes fresh-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes fresh-glow {
+    from {
+      background: color-mix(in srgb, var(--color-primary) 32%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+</style>
