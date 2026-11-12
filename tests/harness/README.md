@@ -41,6 +41,7 @@ Two paths default to this machine and can be overridden:
 | `logout.cjs` | Log out sits beside the Settings title at 280, 390 and 1440, visible without scrolling, only one on the page, and signs out | every width `visibleWithoutScroll=true`, `logoutButtons=1`, `urlAfterClick=/auth/login` |
 | `sync.cjs` | Offline queue with `context.setOffline` and a mocked `/api/transactions` that can succeed, fail or fail slowly: no label when synced, offline toast after 3s but not on a 1s flap, failed sends stay queued after four runs, Retry, Discard, sync on startup, and two race cases (discard during a send, Retry during a run) | `ALL OK: true` |
 | `categories.cjs` | `/transactions` requests the categories table once on mount (online); offline, the categories request is aborted and "+" still lists the expense categories; a transaction added offline syncs with the chosen `category_id` | `ALL OK: true` |
+| `flaky.cjs` | Add form and queue on a flaky connection (Playwright fake clock, so the 15s timeouts and the retry backoff are skipped): network failure, hung request, 503 and an unrefreshable session are queued as "network" and retried by the timer with the same Idempotency-Key, with a 30s step after a second 503; a stalled retry is cut off after 15s; a 400 removes the row and queues nothing; a 500 is not retried and a visibility change sends nothing; a queued row stays listed with "Not synced" (no edit or delete) across a client-side navigation while offline and becomes one server row after a sync; Settings "Sync now" while unreachable shows the retry warning; a list read that fails during a retry keeps the rows on screen and in the page cache | `ALL OK: true` |
 | `sheet.cjs <out.png> <maxHeight> <img...>` | Utility: tiles screenshots side by side into one image | writes the image |
 
 ## How the files depend on each other
@@ -48,7 +49,7 @@ Two paths default to this machine and can be overridden:
 `form.cjs` starts with a copy of the first 196 lines of `shoot.cjs` (browser
 setup, fixtures and mocks), then adds the form check after the
 `// ---- form check` marker. `nav`, `order`, `period`, `revisit`, `active`,
-`info`, `logout`, `sync` and `categories` read `form.cjs`, keep everything above that
+`info`, `logout`, `sync`, `categories` and `flaky` read `form.cjs`, keep everything above that
 marker, and `eval` it with their own check appended.
 
 `sync.cjs` only works against the dev server. Step 12 imports
