@@ -54,7 +54,7 @@ function resetIdleTimer() {
     if (!isWarningShown) {
       isWarningShown = true;
       toast.warning(
-        "You will be logged out in 5 minutes due to inactivity.",
+        "You'll be logged out in 5 minutes",
         "Session Expiring Soon",
         {
           label: "Stay Logged In",
@@ -69,7 +69,7 @@ function resetIdleTimer() {
   // Auto logout at 30 minutes
   idleTimer = setTimeout(async () => {
     await supabase.auth.signOut();
-    toast.info("You have been logged out due to inactivity.");
+    toast.info("Logged out after inactivity");
     const loginPath = resolve("/auth/login");
     goto(loginPath);
   }, IDLE_TIME);
