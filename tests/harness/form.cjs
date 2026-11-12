@@ -109,7 +109,28 @@ function trends(period) {
 const json = (route, body, status = 200, headers = {}) =>
   route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "content-range", ...headers }, body: JSON.stringify(body) });
 
+// Logs every toast as it is added: text, kind and time. Read it from window.__toasts.
+// Checks read the log, not the DOM, because a toast leaves the screen about 1.6s after it shows.
+const toastRecorder = function () {
+  window.__toasts = [];
+  const logged = new WeakSet();
+  const scan = (node) => {
+    const els = node.matches && node.matches(".toast") ? [node] : [];
+    if (node.querySelectorAll) els.push(...node.querySelectorAll(".toast"));
+    for (const el of els) {
+      if (logged.has(el)) continue;
+      logged.add(el);
+      const text = (el.querySelector(".text")?.textContent || "").replace(/\s+/g, " ").trim();
+      window.__toasts.push({ text, kind: el.dataset.kind, t: Date.now() });
+    }
+  };
+  new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) if (n instanceof Element) scan(n);
+  }).observe(document, { childList: true, subtree: true });
+};
+
 async function mock(context) {
+  await context.addInitScript(toastRecorder);
   await context.route(`${SUPA}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -193,6 +214,18 @@ async function overflowReport(page) {
     return { vw, sw, horizontalScroll: sw > vw, offenders: offenders.slice(0, 12), offenderCount: offenders.length, clippedText: clippedText.slice(0, 8) };
   });
 }
+
+// Toast log helpers. A check passes `from`, the log length taken before its action,
+// so a toast from earlier in the same page cannot satisfy it.
+const toastMark = (page) => page.evaluate(() => (window.__toasts || []).length);
+const toastLogged = (page, text, { exact = false, timeout = 8000, from = 0 } = {}) =>
+  page.waitForFunction(
+    ([t, e, f]) => (window.__toasts || []).slice(f).some((x) => (e ? x.text === t : x.text.includes(t))),
+    [text, exact, from],
+    { timeout, polling: 50 },
+  ).then(() => true, () => false);
+const toastLoggedCount = (page, text, { exact = false, from = 0 } = {}) =>
+  page.evaluate(([t, e, f]) => (window.__toasts || []).slice(f).filter((x) => (e ? x.text === t : x.text.includes(t))).length, [text, exact, from]);
 
 // ---- form check: "+" opens the add form, Cancel stays reachable ----
 const FORM_DEVICES = [["se-land", 667, 375, true], ["se-port", 375, 667, true], ["fold-cover", 344, 882, true], ["laptop", 1365, 901, false]];
