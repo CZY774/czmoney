@@ -40,6 +40,7 @@ Two paths default to this machine and can be overridden:
 | `info.cjs` | The info buttons on "Expense this year" and "4% rule target": open, note text, close, row height at 280, 344, 390 and 1440 | notes open and close; rows 23px from 344 up. At 280 the amount wraps under the label (43px), accepted |
 | `logout.cjs` | Log out sits beside the Settings title at 280, 390 and 1440, visible without scrolling, only one on the page, and signs out | every width `visibleWithoutScroll=true`, `logoutButtons=1`, `urlAfterClick=/auth/login` |
 | `sync.cjs` | Offline queue with `context.setOffline` and a mocked `/api/transactions` that can succeed, fail or fail slowly: no label when synced, offline toast after 3s but not on a 1s flap, failed sends stay queued after four runs, Retry, Discard, sync on startup, and two race cases (discard during a send, Retry during a run) | `ALL OK: true` |
+| `categories.cjs` | `/transactions` requests the categories table once on mount (online); offline, the categories request is aborted and "+" still lists the expense categories; a transaction added offline syncs with the chosen `category_id` | `ALL OK: true` |
 | `sheet.cjs <out.png> <maxHeight> <img...>` | Utility: tiles screenshots side by side into one image | writes the image |
 
 ## How the files depend on each other
@@ -47,7 +48,7 @@ Two paths default to this machine and can be overridden:
 `form.cjs` starts with a copy of the first 196 lines of `shoot.cjs` (browser
 setup, fixtures and mocks), then adds the form check after the
 `// ---- form check` marker. `nav`, `order`, `period`, `revisit`, `active`,
-`info`, `logout` and `sync` read `form.cjs`, keep everything above that
+`info`, `logout`, `sync` and `categories` read `form.cjs`, keep everything above that
 marker, and `eval` it with their own check appended.
 
 `sync.cjs` only works against the dev server. Step 12 imports
