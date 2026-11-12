@@ -80,7 +80,7 @@ eval(src + `
   await page.locator("#txn-amount").fill("12345");
   await page.locator("#txn-description").fill("Harness category item");
   await page.locator("form:has(#txn-amount) button[type=submit]").click();
-  await page.getByText("saved offline").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+  await page.getByText("Saved on this device").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
 
   phase = "sync";
   offline = false;
