@@ -36,7 +36,7 @@
       error = authError.message;
     } else {
       toast.success(
-        "Please check your email to verify your account.",
+        "Check your email to verify",
         "Registration Successful"
       );
       goto(resolve("/auth/login"));
