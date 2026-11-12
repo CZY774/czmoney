@@ -124,10 +124,6 @@
       dispatch("success", optimisticData);
       closeModal();
 
-      // Show immediate feedback
-      const msg = isEdit ? "Updating transaction..." : "Adding transaction...";
-      toast.info(msg);
-
       if (isOffline) {
         // Queue for offline sync
         await queueTransaction(action, transactionData, idempotencyKey);
@@ -204,8 +200,6 @@
         new CustomEvent("transactionUpdated", { detail: result.data }),
       );
 
-      const successMsg = isEdit ? "Transaction updated!" : "Transaction added!";
-      toast.success(successMsg);
     } catch (error) {
       console.error("Transaction save failed:", error);
       // Server rejected it (or no session): take the optimistic row back out
