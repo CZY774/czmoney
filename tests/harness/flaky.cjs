@@ -225,7 +225,7 @@ eval(src + `
     const savedOffline = await shown(page, "Saved on this device");
     api.mode = "500";
     await context.setOffline(false);
-    const errShown = await shown(page, "could not be synced", 10000);
+    const errShown = await shown(page, "could not sync", 10000);
     await sleep(500);
     const postsAfterFail = postsOf(api).length;
     const q = await queueItems(page);
@@ -235,7 +235,7 @@ eval(src + `
     for (let i = 0; i < 10; i++) { await page.clock.fastForward(30000); await sleep(300); }
     await sleep(500);
     const postsAfter5m = postsOf(api).length;
-    const errCount = await toastCount(page, "could not be synced");
+    const errCount = await toastCount(page, "could not sync");
     check("f no POST during the 5 minutes", postsAfter5m === postsAfterFail, "posts before=" + postsAfterFail + " after=" + postsAfter5m);
     check("f only one error toast", errCount === 1, "errorToasts=" + errCount);
     await context.close();
@@ -294,7 +294,7 @@ eval(src + `
     await sleep(800);
     const more = postsOf(api).length - total15;
     check("h another retry POST after the 30s step, same key", afterFirst === 1 && more === 1 && postsOf(api).every((r) => r.key === first.key), "posts in first 15s retry=" + afterFirst + " in next 30s step=" + more);
-    check("h no error toast", (await toastCount(page, "could not be synced")) === 0);
+    check("h no error toast", (await toastCount(page, "could not sync")) === 0);
     await context.close();
   }
 
@@ -333,16 +333,16 @@ eval(src + `
     await shown(page, "Saved on this device");
     api.mode = "500";
     await context.setOffline(false);
-    await shown(page, "could not be synced", 10000);
+    await shown(page, "could not sync", 10000);
     await sleep(500);
     const postsBefore = postsOf(api).length;
-    const errBefore = await toastCount(page, "could not be synced");
+    const errBefore = await toastCount(page, "could not sync");
     for (let i = 0; i < 3; i++) {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await sleep(800);
     }
     const postsAfter = postsOf(api).length;
-    const errAfter = await toastCount(page, "could not be synced");
+    const errAfter = await toastCount(page, "could not sync");
     check("j three visibility changes: no POST", postsAfter === postsBefore, "posts before=" + postsBefore + " after=" + postsAfter);
     check("j three visibility changes: no new error toast", errAfter === errBefore, "errors before=" + errBefore + " after=" + errAfter);
     await context.close();
@@ -391,8 +391,8 @@ eval(src + `
     await page.getByRole("heading", { name: "Offline sync" }).waitFor({ timeout: 10000 });
     // Disabled when nothing is queued, which is what the old code leaves; the check then fails instead of stopping the run
     await page.getByRole("button", { name: "Sync now" }).click({ timeout: 5000 }).catch(() => undefined);
-    const warned = await shown(page, "Could not reach the server. It will retry automatically.", 8000);
-    const errs = await toastCount(page, "could not be synced");
+    const warned = await shown(page, "Server unreachable, retrying", 8000);
+    const errs = await toastCount(page, "could not sync");
     check("l Sync now while unreachable: warning toast", warned);
     check("l no error toast", errs === 0, "errorToasts=" + errs);
     await context.close();
