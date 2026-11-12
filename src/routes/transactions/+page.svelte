@@ -6,7 +6,11 @@
   import { resolve } from "$app/paths";
   import TransactionForm from "$lib/components/TransactionForm.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
-  import { clearTransactionCache, cacheTransactions } from "$lib/services/sync";
+  import {
+    clearTransactionCache,
+    cacheTransactions,
+    listPendingTransactions,
+  } from "$lib/services/sync";
   import { debounce } from "$lib/utils/perf";
   import { toast } from "$lib/stores/toast";
   import Skeleton from "$lib/components/Skeleton.svelte";
@@ -53,8 +57,15 @@
 
   const debouncedLoadTransactions = debounce(loadTransactions, 300);
 
+  // Queue changes and syncs (including the one that follows a queued save) reload the list
+  const debouncedSyncReload = debounce(() => loadRows(true), 300);
+  function handleSyncStatusChanged() {
+    debouncedSyncReload();
+  }
+
   onMount(() => {
     let disposed = false;
+    window.addEventListener("syncStatusChanged", handleSyncStatusChanged);
     async function initializeTransactions() {
       const { data } = await supabase.auth.getSession();
       // Unmounted while waiting: attach nothing, or the subscription would never be released.
@@ -88,6 +99,7 @@
 
     return () => {
       disposed = true;
+      window.removeEventListener("syncStatusChanged", handleSyncStatusChanged);
       if (unsubscribe) unsubscribe();
     };
   });
@@ -97,16 +109,55 @@
     categories = await loadCategoryList(user.id);
   }
 
+  // Does a queued create fit the filters on screen?
+  function matchesFilters(data: Record<string, unknown>) {
+    if (filters.month && !String(data.txn_date).startsWith(filters.month)) return false;
+    if (filters.type && data.type !== filters.type) return false;
+    if (filters.category && data.category_id !== filters.category) return false;
+    if (filters.search && !String(data.description ?? "").toLowerCase().includes(filters.search.toLowerCase())) return false;
+    return true;
+  }
+
+  // Shows queued changes on top of the server rows. A sync removes the queue
+  // item, so each transaction is listed once.
+  async function withQueuedRows(rows: Array<Record<string, unknown>>) {
+    let result = rows;
+    for (const item of await listPendingTransactions()) {
+      const data = item.data;
+      if (item.action === "delete") {
+        result = result.filter((t) => t.id !== data.id);
+      } else if (item.action === "update") {
+        result = result.map((t) => (t.id === data.id ? { ...t, ...data, notSynced: true } : t));
+      } else if (currentPage === 1 && matchesFilters(data)) {
+        const category = categories.find((c) => c.id === data.category_id);
+        result = [
+          { ...data, id: item.id, categories: category ? { name: category.name } : null, notSynced: true },
+          ...result,
+        ];
+      }
+    }
+    return result;
+  }
+
   async function loadTransactions() {
+    await loadRows(false);
+  }
+
+  // Server rows last put on screen (page cache, offline cache or a fetch), without queued rows
+  let shownServerRows: Array<Record<string, unknown>> | null = null;
+
+  // quiet: a reload after a sync or a queued save, so the offline notice is not repeated
+  async function loadRows(quiet: boolean) {
     if (!user) return;
 
     // Try loading from cache if offline
     if (!navigator.onLine) {
       const cached = await get('cached_transactions');
       if (cached && cached.data) {
-        transactions = cached.data;
+        shownServerRows = cached.data;
+        transactions = await withQueuedRows(cached.data);
         dataLoading = false;
-        toast.info('Showing cached data (offline)');
+        if (!quiet) toast.info('Showing cached data (offline)');
         return;
       }
     }
@@ -115,7 +166,8 @@
     const cacheKey = `transactions:${user.id}:${JSON.stringify(filters)}:${currentPage}`;
     const cached = readPageCache<{ transactions: typeof transactions; totalCount: number }>(cacheKey);
     if (cached) {
-      transactions = [...cached.transactions];
+      shownServerRows = cached.transactions;
+      transactions = await withQueuedRows(cached.transactions);
       totalCount = cached.totalCount;
       totalPages = Math.ceil(totalCount / pageSize);
       dataLoading = false;
@@ -167,21 +219,35 @@
       query = query.ilike("description", `%${filters.search}%`);
     }
 
-    const [{ count }, { data }] = await Promise.all([
+    const [{ count, error: countError }, { data, error: dataError }] = await Promise.all([
       countQuery,
       query
         .order("txn_date", { ascending: false })
         .range((currentPage - 1) * pageSize, currentPage * pageSize - 1),
     ]);
 
+    // supabase-js returns errors instead of throwing. A failed read keeps the rows on
+    // screen, so a retry that finds the network down does not blank the list
+    if (countError || dataError) {
+      const offlineCopy = shownServerRows ? null : await get('cached_transactions');
+      const keep: Array<Record<string, unknown>> = shownServerRows ?? offlineCopy?.data ?? [];
+      shownServerRows = keep;
+      transactions = await withQueuedRows(keep);
+      dataLoading = false;
+      return;
+    }
+
     totalCount = count || 0;
     totalPages = Math.ceil(totalCount / pageSize);
-    transactions = data || [];
-    writePageCache(cacheKey, { transactions: [...transactions], totalCount });
+    // The offline cache keeps server rows only, so queued rows are not merged twice
+    const serverRows = data || [];
+    shownServerRows = serverRows;
+    transactions = await withQueuedRows(serverRows);
+    writePageCache(cacheKey, { transactions: [...serverRows], totalCount });
     
     // Cache for offline use
-    if (transactions.length > 0) {
-      await cacheTransactions(transactions);
+    if (serverRows.length > 0) {
+      await cacheTransactions(serverRows);
     }
     
     dataLoading = false;
@@ -322,6 +388,17 @@
       window.removeEventListener('transactionUpdated', handleUpdate);
       pendingOperations.delete(operationId);
     }, 2000);
+  }
+
+  // The server rejected the save (or it never went out): undo the optimistic row
+  function handleFormFailed(event: CustomEvent<{ id: string; isEdit: boolean }>) {
+    const { id, isEdit } = event.detail;
+    pendingOperations.delete(id);
+    if (isEdit) {
+      void loadTransactions();
+    } else {
+      transactions = transactions.filter((t) => t.id !== id);
+    }
   }
 
   function formatCurrency(amount: number) {
@@ -485,7 +562,7 @@
               <div class="min-w-0">
                 <p class="truncate text-[15px]">{transaction.description || "No description"}</p>
                 <p class="mt-0.5 text-[13px] text-ink-3">
-                  {getCategoryName(transaction.category_id as string)}
+                  {getCategoryName(transaction.category_id as string)}{#if transaction.notSynced}<span class="ml-1.5">· Not synced</span>{/if}
                 </p>
               </div>
 
@@ -495,6 +572,7 @@
                   {formatCurrency(transaction.amount as number)}
                 </p>
                 <div class="flex gap-4 text-[13px]">
+                  {#if !transaction.notSynced}
                   <button
                     type="button"
                     on:click={() => openEditForm(transaction)}
@@ -509,6 +587,7 @@
                   >
                     Delete
                   </button>
+                  {/if}
                 </div>
               </div>
             </li>
@@ -573,6 +652,7 @@
   categories={categories}
   transaction={editingTransaction}
   on:success={handleFormSuccess}
+  on:failed={handleFormFailed}
   on:close={() => {
     showForm = false;
     editingTransaction = null;
