@@ -1,7 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
 
-  export let tasks: Array<{ id: string; label: string; completed: boolean }> = [];
+  export let tasks: Array<{ id: string; label: string; completed: boolean }> =
+    [];
 
   const dispatch = createEventDispatcher();
 
@@ -23,7 +24,9 @@
     <div class="flex items-baseline justify-between gap-4 pb-3">
       <h2 id="h-start" class="text-[15px] font-semibold">Get started</h2>
       <div class="flex items-baseline gap-4">
-        <p class="font-mono text-xs text-ink-3">{completedCount} of {tasks.length}</p>
+        <p class="font-mono text-xs text-ink-3">
+          {completedCount} of {tasks.length}
+        </p>
         <button
           type="button"
           on:click={dismiss}
@@ -34,8 +37,15 @@
       </div>
     </div>
 
-    <div class="mb-3 h-1 rounded-sm bg-blue-track" role="img" aria-label="{Math.round(progress)} percent complete">
-      <div class="h-full rounded-sm bg-primary transition-[width] duration-300" style="width: {progress}%"></div>
+    <div
+      class="mb-3 h-1 rounded-sm bg-blue-track"
+      role="img"
+      aria-label="{Math.round(progress)} percent complete"
+    >
+      <div
+        class="h-full rounded-sm bg-primary transition-[width] duration-300"
+        style="width: {progress}%"
+      ></div>
     </div>
 
     <ul>
@@ -44,16 +54,35 @@
           <button
             type="button"
             on:click={() => toggleTask(task.id)}
-            class="flex min-h-11 w-full items-center gap-3 text-left text-sm hover:text-foreground {task.completed ? 'text-ink-3' : 'text-ink-2'}"
+            class="flex min-h-11 w-full items-center gap-3 text-left text-sm hover:text-foreground {task.completed
+              ? 'text-ink-3'
+              : 'text-ink-2'}"
           >
-            <span class="grid size-4 flex-none place-items-center rounded-full border {task.completed ? 'border-primary bg-primary' : 'border-rule-strong'}" aria-hidden="true">
+            <span
+              class="grid size-4 flex-none place-items-center rounded-full border {task.completed
+                ? 'border-primary bg-primary'
+                : 'border-rule-strong'}"
+              aria-hidden="true"
+            >
               {#if task.completed}
-                <svg class="size-2.5 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+                <svg
+                  class="size-2.5 text-primary-foreground"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="3"
+                    d="M5 13l4 4L19 7"
+                  />
                 </svg>
               {/if}
             </span>
-            <span class={task.completed ? "line-through" : ""}>{task.label}</span>
+            <span class={task.completed ? "line-through" : ""}
+              >{task.label}</span
+            >
           </button>
         </li>
       {/each}
