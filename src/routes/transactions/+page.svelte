@@ -111,10 +111,17 @@
 
   // Does a queued create fit the filters on screen?
   function matchesFilters(data: Record<string, unknown>) {
-    if (filters.month && !String(data.txn_date).startsWith(filters.month)) return false;
+    if (filters.month && !String(data.txn_date).startsWith(filters.month))
+      return false;
     if (filters.type && data.type !== filters.type) return false;
     if (filters.category && data.category_id !== filters.category) return false;
-    if (filters.search && !String(data.description ?? "").toLowerCase().includes(filters.search.toLowerCase())) return false;
+    if (
+      filters.search &&
+      !String(data.description ?? "")
+        .toLowerCase()
+        .includes(filters.search.toLowerCase())
+    )
+      return false;
     return true;
   }
 
@@ -127,11 +134,18 @@
       if (item.action === "delete") {
         result = result.filter((t) => t.id !== data.id);
       } else if (item.action === "update") {
-        result = result.map((t) => (t.id === data.id ? { ...t, ...data, notSynced: true } : t));
+        result = result.map((t) =>
+          t.id === data.id ? { ...t, ...data, notSynced: true } : t,
+        );
       } else if (currentPage === 1 && matchesFilters(data)) {
         const category = categories.find((c) => c.id === data.category_id);
         result = [
-          { ...data, id: item.id, categories: category ? { name: category.name } : null, notSynced: true },
+          {
+            ...data,
+            id: item.id,
+            categories: category ? { name: category.name } : null,
+            notSynced: true,
+          },
           ...result,
         ];
       }
@@ -151,7 +165,7 @@
 
     // Try loading from cache if offline
     if (!navigator.onLine) {
-      const cached = await get('cached_transactions');
+      const cached = await get("cached_transactions");
       if (cached && cached.data) {
         shownServerRows = cached.data;
         transactions = await withQueuedRows(cached.data);
@@ -162,7 +176,10 @@
 
     // Same filters and page as a recent visit: show those rows now, refresh below
     const cacheKey = `transactions:${user.id}:${JSON.stringify(filters)}:${currentPage}`;
-    const cached = readPageCache<{ transactions: typeof transactions; totalCount: number }>(cacheKey);
+    const cached = readPageCache<{
+      transactions: typeof transactions;
+      totalCount: number;
+    }>(cacheKey);
     if (cached) {
       shownServerRows = cached.transactions;
       transactions = await withQueuedRows(cached.transactions);
@@ -217,18 +234,22 @@
       query = query.ilike("description", `%${filters.search}%`);
     }
 
-    const [{ count, error: countError }, { data, error: dataError }] = await Promise.all([
-      countQuery,
-      query
-        .order("txn_date", { ascending: false })
-        .range((currentPage - 1) * pageSize, currentPage * pageSize - 1),
-    ]);
+    const [{ count, error: countError }, { data, error: dataError }] =
+      await Promise.all([
+        countQuery,
+        query
+          .order("txn_date", { ascending: false })
+          .range((currentPage - 1) * pageSize, currentPage * pageSize - 1),
+      ]);
 
     // supabase-js returns errors instead of throwing. A failed read keeps the rows on
     // screen, so a retry that finds the network down does not blank the list
     if (countError || dataError) {
-      const offlineCopy = shownServerRows ? null : await get('cached_transactions');
-      const keep: Array<Record<string, unknown>> = shownServerRows ?? offlineCopy?.data ?? [];
+      const offlineCopy = shownServerRows
+        ? null
+        : await get("cached_transactions");
+      const keep: Array<Record<string, unknown>> =
+        shownServerRows ?? offlineCopy?.data ?? [];
       shownServerRows = keep;
       transactions = await withQueuedRows(keep);
       dataLoading = false;
@@ -242,12 +263,12 @@
     shownServerRows = serverRows;
     transactions = await withQueuedRows(serverRows);
     writePageCache(cacheKey, { transactions: [...serverRows], totalCount });
-    
+
     // Cache for offline use
     if (serverRows.length > 0) {
       await cacheTransactions(serverRows);
     }
-    
+
     dataLoading = false;
   }
 
@@ -338,7 +359,14 @@
   }
 
   function openEditForm(transaction: Record<string, unknown>) {
-    editingTransaction = structuredClone(transaction) as { id?: string; txn_date: string; category_id?: string; type: string; amount: number; description?: string };
+    editingTransaction = structuredClone(transaction) as {
+      id?: string;
+      txn_date: string;
+      category_id?: string;
+      type: string;
+      amount: number;
+      description?: string;
+    };
     showForm = true;
   }
 
@@ -391,28 +419,30 @@
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
       const realData = customEvent.detail;
-      
-      if (realData && operationId.startsWith('temp-')) {
+
+      if (realData && operationId.startsWith("temp-")) {
         // Replace temp transaction with real one
         transactions = transactions.map((t) =>
-          t.id === operationId ? { ...t, ...realData, id: realData.id } : t
+          t.id === operationId ? { ...t, ...realData, id: realData.id } : t,
         );
       }
-      
+
       pendingOperations.delete(operationId);
     };
 
-    window.addEventListener('transactionUpdated', handleUpdate, { once: true });
+    window.addEventListener("transactionUpdated", handleUpdate, { once: true });
 
     // Cleanup after timeout
     setTimeout(() => {
-      window.removeEventListener('transactionUpdated', handleUpdate);
+      window.removeEventListener("transactionUpdated", handleUpdate);
       pendingOperations.delete(operationId);
     }, 2000);
   }
 
   // The server rejected the save (or it never went out): undo the optimistic row
-  function handleFormFailed(event: CustomEvent<{ id: string; isEdit: boolean }>) {
+  function handleFormFailed(
+    event: CustomEvent<{ id: string; isEdit: boolean }>,
+  ) {
     const { id, isEdit } = event.detail;
     pendingOperations.delete(id);
     if (isEdit) {
@@ -469,16 +499,15 @@
   }
 
   // Day groups for the list. The query already orders by txn_date, newest first.
-  $: dayGroups = transactions.reduce<Array<[string, Array<Record<string, unknown>>]>>(
-    (days, t) => {
-      const key = String(t.txn_date);
-      const last = days[days.length - 1];
-      if (last && last[0] === key) last[1].push(t);
-      else days.push([key, [t]]);
-      return days;
-    },
-    [],
-  );
+  $: dayGroups = transactions.reduce<
+    Array<[string, Array<Record<string, unknown>>]>
+  >((days, t) => {
+    const key = String(t.txn_date);
+    const last = days[days.length - 1];
+    if (last && last[0] === key) last[1].push(t);
+    else days.push([key, [t]]);
+    return days;
+  }, []);
 
   function formatDay(key: string) {
     return new Date(`${key}T00:00:00`).toLocaleDateString("en-GB", {
@@ -508,7 +537,9 @@
   <!-- One filter row above the list. Every filter applies to the same list. -->
   <div class="grid grid-cols-1 gap-3 min-[21rem]:grid-cols-2 md:grid-cols-4">
     <div class="min-w-0">
-      <label for="filter-month" class="mb-1.5 block text-xs text-ink-2">Month</label>
+      <label for="filter-month" class="mb-1.5 block text-xs text-ink-2"
+        >Month</label
+      >
       <input
         id="filter-month"
         type="month"
@@ -518,7 +549,9 @@
     </div>
 
     <div class="min-w-0">
-      <label for="filter-category" class="mb-1.5 block text-xs text-ink-2">Category</label>
+      <label for="filter-category" class="mb-1.5 block text-xs text-ink-2"
+        >Category</label
+      >
       <select
         id="filter-category"
         bind:value={filters.category}
@@ -532,7 +565,9 @@
     </div>
 
     <div class="min-w-0">
-      <label for="filter-type" class="mb-1.5 block text-xs text-ink-2">Type</label>
+      <label for="filter-type" class="mb-1.5 block text-xs text-ink-2"
+        >Type</label
+      >
       <select
         id="filter-type"
         bind:value={filters.type}
@@ -545,7 +580,9 @@
     </div>
 
     <div class="min-w-0 min-[21rem]:col-span-2 md:col-span-1">
-      <label for="filter-search" class="mb-1.5 block text-xs text-ink-2">Search</label>
+      <label for="filter-search" class="mb-1.5 block text-xs text-ink-2"
+        >Search</label
+      >
       <input
         id="filter-search"
         type="text"
@@ -571,10 +608,13 @@
         </button>
       </div>
     {:else}
+      <!-- prettier-ignore -->
       <p class="pb-2 font-mono text-xs text-ink-3">{totalCount} {totalCount === 1 ? "transaction" : "transactions"}</p>
 
       {#each dayGroups as [day, items] (day)}
-        <h3 class="pt-6 pb-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase first:pt-0">
+        <h3
+          class="pt-6 pb-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase first:pt-0"
+        >
           {formatDay(day)}
         </h3>
         <ul>
@@ -585,33 +625,43 @@
               class:added={freshRows.get(rowKey(transaction)) === "new"}
             >
               <div class="min-w-0">
-                <p class="truncate text-[15px]">{transaction.description || "No description"}</p>
+                <p class="truncate text-[15px]">
+                  {transaction.description || "No description"}
+                </p>
                 <p class="mt-0.5 text-[13px] text-ink-3">
-                  {getCategoryName(transaction.category_id as string)}{#if transaction.notSynced}<span class="ml-1.5">· Not synced</span>{/if}
+                  {getCategoryName(
+                    transaction.category_id as string,
+                  )}{#if transaction.notSynced}<span class="ml-1.5"
+                      >· Not synced</span
+                    >{/if}
                 </p>
               </div>
 
               <div class="flex flex-col items-end gap-1.5">
-                <p class="amt text-[15px] {transaction.type === 'income' ? 'text-blue-text' : ''}">
+                <p
+                  class="amt text-[15px] {transaction.type === 'income'
+                    ? 'text-blue-text'
+                    : ''}"
+                >
                   {transaction.type === "income" ? "+" : "−"}
                   {formatCurrency(transaction.amount as number)}
                 </p>
                 <div class="flex gap-4 text-[13px]">
                   {#if !transaction.notSynced}
-                  <button
-                    type="button"
-                    on:click={() => openEditForm(transaction)}
-                    class="min-h-8 text-ink-2 underline-offset-4 hover:text-foreground hover:underline"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    on:click={() => confirmDelete(transaction.id as string)}
-                    class="min-h-8 text-critical underline-offset-4 hover:underline"
-                  >
-                    Delete
-                  </button>
+                    <button
+                      type="button"
+                      on:click={() => openEditForm(transaction)}
+                      class="min-h-8 text-ink-2 underline-offset-4 hover:text-foreground hover:underline"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      on:click={() => confirmDelete(transaction.id as string)}
+                      class="min-h-8 text-critical underline-offset-4 hover:underline"
+                    >
+                      Delete
+                    </button>
                   {/if}
                 </div>
               </div>
@@ -621,9 +671,15 @@
       {/each}
 
       {#if totalPages > 1}
-        <nav class="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between" aria-label="Pagination">
+        <nav
+          class="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+          aria-label="Pagination"
+        >
           <p class="font-mono text-xs text-ink-3">
-            {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalCount)} of {totalCount}
+            {(currentPage - 1) * pageSize + 1} to {Math.min(
+              currentPage * pageSize,
+              totalCount,
+            )} of {totalCount}
           </p>
 
           <div class="flex items-center gap-2">
@@ -647,7 +703,8 @@
                   type="button"
                   on:click={() => goToPage(page)}
                   aria-current={currentPage === page ? "page" : undefined}
-                  class="min-h-10 min-w-10 rounded-lg px-2 font-mono text-sm {currentPage === page
+                  class="min-h-10 min-w-10 rounded-lg px-2 font-mono text-sm {currentPage ===
+                  page
                     ? 'bg-blue-wash text-foreground underline decoration-primary underline-offset-4'
                     : 'text-ink-2 hover:text-foreground'}"
                 >
@@ -674,7 +731,7 @@
 <!-- Transaction Form Modal -->
 <TransactionForm
   bind:isOpen={showForm}
-  categories={categories}
+  {categories}
   transaction={editingTransaction}
   on:success={handleFormSuccess}
   on:failed={handleFormFailed}
