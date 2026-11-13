@@ -58,13 +58,23 @@
 </script>
 
 <Modal bind:open size="md">
-  <p class="font-mono text-xs text-ink-3">Step {currentStep + 1} of {steps.length}</p>
-  <h2 class="mt-3 text-xl font-semibold tracking-tight">{steps[currentStep].title}</h2>
-  <p class="mt-2 text-[15px] leading-relaxed text-ink-2">{steps[currentStep].description}</p>
+  <p class="font-mono text-xs text-ink-3">
+    Step {currentStep + 1} of {steps.length}
+  </p>
+  <h2 class="mt-3 text-xl font-semibold tracking-tight">
+    {steps[currentStep].title}
+  </h2>
+  <p class="mt-2 text-[15px] leading-relaxed text-ink-2">
+    {steps[currentStep].description}
+  </p>
 
   <div class="mt-6 flex gap-1.5" aria-hidden="true">
     {#each stepIndices as i (i)}
-      <span class="h-1 rounded-full {i === currentStep ? 'w-8 bg-primary' : 'w-4 bg-rule-strong'}"></span>
+      <span
+        class="h-1 rounded-full {i === currentStep
+          ? 'w-8 bg-primary'
+          : 'w-4 bg-rule-strong'}"
+      ></span>
     {/each}
   </div>
 
