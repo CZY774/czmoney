@@ -37,7 +37,7 @@ Three environment variables override the defaults:
 
 | Script | Checks | Passing result (2026-11-11) |
 | --- | --- | --- |
-| `shoot.cjs <outDir> [widths] [tags]` | Screenshot of each page at each width; horizontal overflow, clipped text and page errors. Tags are `in_` (signed in) or `out_` plus the path, e.g. `in_home,in_reports,out_auth_login` | every line `off=0 clip=0 err=0` |
+| `shoot.cjs <outDir> [widths] [tags]` | Screenshot of each page at each width; horizontal overflow, clipped text and page errors. Tags are `in_` (signed in) or `out_` plus the path, e.g. `in_home,in_reports,out_auth_login` | every line `off=0 clip=0 err=0`. Two runs on unchanged code (2026-11-13) gave byte-identical files except the 16 `in_reports_*` screenshots, which differ between runs for a reason not yet looked into; leave them out when comparing runs with `cmp` |
 | `form.cjs <outDir>` | "+" opens the add form on four device sizes, Cancel closes it, it reopens on the same page | `closedAfterCancel true`, `reopenedOnSamePage true`, `errors []`. On a production build (2026-11-13, five fresh runs) the first click opened the form in 79 to 95ms, against 240ms on a freshly started dev server |
 | `nav.cjs` | `__data.json` requests per tab click | 0 on all four tabs |
 | `period.cjs` | Trends requests and x-axis labels per period button on Reports | 1 request on load, 0 per click, 6, 3 and 12 labels |
