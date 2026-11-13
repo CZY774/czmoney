@@ -241,7 +241,10 @@
       window.removeEventListener("syncStatusChanged", handleSyncStatusChanged);
       clearOfflineToastTimer();
       clearRetryTimer();
-      document.removeEventListener("visibilitychange", handleVisibilityAutoSync);
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityAutoSync,
+      );
       stopIdleTimer();
     };
   });
@@ -295,14 +298,10 @@
   async function checkAppVersion() {
     const { hasUpdate } = await checkForUpdates();
     if (hasUpdate) {
-      toast.info(
-        "Refresh to update",
-        "Update Available",
-        {
-          label: "Refresh",
-          callback: () => window.location.reload(),
-        },
-      );
+      toast.info("Refresh to update", "Update Available", {
+        label: "Refresh",
+        callback: () => window.location.reload(),
+      });
     }
   }
 
@@ -362,18 +361,114 @@
       <div class="text-muted-foreground text-sm">Loading</div>
     </div>
   {:else if user}
-    <svg class="absolute h-0 w-0 overflow-hidden" aria-hidden="true" focusable="false">
-      <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
-      <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/></symbol>
-      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></symbol>
-      <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
-      <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3"/></symbol>
-      <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
-      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
-      <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <svg
+      class="absolute h-0 w-0 overflow-hidden"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <symbol
+        id="i-dash"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><rect width="7" height="9" x="3" y="3" rx="1" /><rect
+          width="7"
+          height="5"
+          x="14"
+          y="3"
+          rx="1"
+        /><rect width="7" height="9" x="14" y="12" rx="1" /><rect
+          width="7"
+          height="5"
+          x="3"
+          y="16"
+          rx="1"
+        /></symbol
+      >
+      <symbol
+        id="i-list"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13" /></symbol
+      >
+      <symbol
+        id="i-plus"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.25"
+        stroke-linecap="round"
+        stroke-linejoin="round"><path d="M5 12h14M12 5v14" /></symbol
+      >
+      <symbol
+        id="i-target"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><circle cx="12" cy="12" r="10" /><circle
+          cx="12"
+          cy="12"
+          r="6"
+        /><circle cx="12" cy="12" r="2" /></symbol
+      >
+      <symbol
+        id="i-chart"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3" /></symbol
+      >
+      <symbol
+        id="i-gear"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path
+          d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+        /><circle cx="12" cy="12" r="3" /></symbol
+      >
+      <symbol
+        id="i-x"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></symbol
+      >
+      <symbol
+        id="i-out"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path
+          d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"
+        /></symbol
+      >
     </svg>
 
-    <div class="min-h-screen md:grid md:grid-cols-[92px_minmax(0,1fr)] wide:grid-cols-[232px_minmax(0,1fr)]">
+    <div
+      class="min-h-screen md:grid md:grid-cols-[92px_minmax(0,1fr)] wide:grid-cols-[232px_minmax(0,1fr)]"
+    >
       <!-- Mobile header: brand, sync state, settings. Navigation sits at the bottom. -->
       <header class="flex items-center justify-between px-4 pt-4 md:hidden">
         <span class="text-base font-semibold tracking-tight">CZmoneY</span>
@@ -398,7 +493,8 @@
               aria-label="Settings"
               class="-mr-3 grid size-11 place-items-center rounded-lg text-ink-2 hover:text-foreground"
             >
-              <svg class="size-5" aria-hidden="true"><use href="#i-gear" /></svg>
+              <svg class="size-5" aria-hidden="true"><use href="#i-gear" /></svg
+              >
             </a>
           {/if}
         </div>
@@ -413,17 +509,29 @@
           class="hidden items-center justify-center md:order-first md:flex md:h-8 wide:justify-start wide:gap-2.5 wide:px-3"
           aria-label="CZmoneY"
         >
-          <span class="font-mono text-sm font-medium tracking-wide text-blue-text wide:hidden">CZ</span>
-          <span class="hidden text-[17px] font-semibold tracking-tight wide:inline">CZmoneY</span>
+          <span
+            class="font-mono text-sm font-medium tracking-wide text-blue-text wide:hidden"
+            >CZ</span
+          >
+          <span
+            class="hidden text-[17px] font-semibold tracking-tight wide:inline"
+            >CZmoneY</span
+          >
         </a>
 
         <a
           href={resolve("/")}
           data-sveltekit-preload-data
           aria-current={isActive("/") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive('/') ? 'text-blue-text wide:bg-primary/15 wide:text-foreground' : 'text-ink-3 hover:text-foreground'}"
+          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
+            '/',
+          )
+            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
+            : 'text-ink-3 hover:text-foreground'}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-dash" /></svg>
+          <svg class="size-5 flex-none" aria-hidden="true"
+            ><use href="#i-dash" /></svg
+          >
           <!-- Under 320px (Galaxy Fold cover) the labels do not fit; icons only, labels stay for screen readers -->
           <span class="max-[20rem]:sr-only">Dashboard</span>
         </a>
@@ -431,9 +539,15 @@
           href={resolve("/transactions")}
           data-sveltekit-preload-data
           aria-current={isActive("/transactions") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive('/transactions') ? 'text-blue-text wide:bg-primary/15 wide:text-foreground' : 'text-ink-3 hover:text-foreground'}"
+          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
+            '/transactions',
+          )
+            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
+            : 'text-ink-3 hover:text-foreground'}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-list" /></svg>
+          <svg class="size-5 flex-none" aria-hidden="true"
+            ><use href="#i-list" /></svg
+          >
           <span class="max-[20rem]:sr-only">Transactions</span>
         </a>
 
@@ -451,24 +565,38 @@
           href={resolve("/budgets")}
           data-sveltekit-preload-data
           aria-current={isActive("/budgets") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive('/budgets') ? 'text-blue-text wide:bg-primary/15 wide:text-foreground' : 'text-ink-3 hover:text-foreground'}"
+          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
+            '/budgets',
+          )
+            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
+            : 'text-ink-3 hover:text-foreground'}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-target" /></svg>
+          <svg class="size-5 flex-none" aria-hidden="true"
+            ><use href="#i-target" /></svg
+          >
           <span class="max-[20rem]:sr-only">Budgets</span>
         </a>
         <a
           href={resolve("/reports")}
           data-sveltekit-preload-data
           aria-current={isActive("/reports") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive('/reports') ? 'text-blue-text wide:bg-primary/15 wide:text-foreground' : 'text-ink-3 hover:text-foreground'}"
+          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
+            '/reports',
+          )
+            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
+            : 'text-ink-3 hover:text-foreground'}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-chart" /></svg>
+          <svg class="size-5 flex-none" aria-hidden="true"
+            ><use href="#i-chart" /></svg
+          >
           <span class="max-[20rem]:sr-only">Reports</span>
         </a>
 
         <div class="hidden md:mt-auto md:flex md:flex-col md:gap-1">
           {#if syncState !== "synced"}
-            <span class="hidden items-center gap-2 px-3 pb-2 text-xs text-ink-3 md:flex">
+            <span
+              class="hidden items-center gap-2 px-3 pb-2 text-xs text-ink-3 md:flex"
+            >
               <i class="inline-block size-[9px] {syncShape}"></i>{syncLabel}
             </span>
           {/if}
@@ -476,9 +604,15 @@
             href={resolve("/settings")}
             data-sveltekit-preload-data
             aria-current={isActive("/settings") ? "page" : undefined}
-            class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm {isActive('/settings') ? 'text-blue-text wide:bg-primary/15 wide:text-foreground' : 'text-ink-3 hover:text-foreground'}"
+            class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm {isActive(
+              '/settings',
+            )
+              ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
+              : 'text-ink-3 hover:text-foreground'}"
           >
-            <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-gear" /></svg>
+            <svg class="size-5 flex-none" aria-hidden="true"
+              ><use href="#i-gear" /></svg
+            >
             <span class="hidden wide:inline">Settings</span>
           </a>
           <button
@@ -486,13 +620,17 @@
             on:click={signOut}
             class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm text-ink-3 hover:text-foreground"
           >
-            <svg class="size-5 flex-none" aria-hidden="true"><use href="#i-out" /></svg>
+            <svg class="size-5 flex-none" aria-hidden="true"
+              ><use href="#i-out" /></svg
+            >
             <span class="hidden wide:inline">Sign out</span>
           </button>
         </div>
       </nav>
 
-      <main class="min-w-0 px-4 pt-4 pb-28 sm:px-6 md:col-start-2 md:row-start-1 md:px-8 md:pt-8 md:pb-14 wide:px-12 wide:pt-10">
+      <main
+        class="min-w-0 px-4 pt-4 pb-28 sm:px-6 md:col-start-2 md:row-start-1 md:px-8 md:pt-8 md:pb-14 wide:px-12 wide:pt-10"
+      >
         <slot />
       </main>
     </div>
