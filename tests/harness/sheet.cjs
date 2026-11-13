@@ -1,8 +1,8 @@
 // Tile screenshots side by side into one image. Usage: node sheet.cjs out.png maxHeight img1 img2 ...
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/czy/tamara/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const path = require("path");
-const EXE =
-  process.env.CHROME_EXE || "/home/czy/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell";
+// Only passed to launch() when CHROME_EXE is set; otherwise playwright-core uses its own headless shell.
+const EXE = process.env.CHROME_EXE || undefined;
 const [out, maxH, ...imgs] = process.argv.slice(2);
 (async () => {
   const browser = await chromium.launch({ executablePath: EXE });
