@@ -29,71 +29,71 @@
     (async () => {
       const ApexCharts = (await import("apexcharts")).default;
 
-    const options = {
-      chart: {
-        type: "line",
-        height: 400,
-        background: "transparent",
-        toolbar: { show: false },
-        animations: { enabled: true },
-      },
-      stroke: {
-        curve: "smooth",
-        width: 3,
-      },
-      markers: {
-        size: 5,
-        hover: {
-          size: 7,
+      const options = {
+        chart: {
+          type: "line",
+          height: 400,
+          background: "transparent",
+          toolbar: { show: false },
+          animations: { enabled: true },
         },
-      },
-      dataLabels: { enabled: false },
-      series: buildSeries(data, colors),
-      xaxis: {
-        categories: data.months,
-        labels: {
-          style: { colors: "#a5a9b3" },
+        stroke: {
+          curve: "smooth",
+          width: 3,
         },
-      },
-      yaxis: {
-        labels: {
-          style: { colors: "#a5a9b3" },
-          formatter: (val: number) => {
-            return new Intl.NumberFormat("id-ID", {
-              style: "currency",
-              currency: "IDR",
-              minimumFractionDigits: 0,
-            }).format(val);
+        markers: {
+          size: 5,
+          hover: {
+            size: 7,
           },
         },
-      },
-      tooltip: {
-        theme: "dark",
-        y: {
-          formatter: (val: number) => {
-            return new Intl.NumberFormat("id-ID", {
-              style: "currency",
-              currency: "IDR",
-              minimumFractionDigits: 0,
-            }).format(val);
+        dataLabels: { enabled: false },
+        series: buildSeries(data, colors),
+        xaxis: {
+          categories: data.months,
+          labels: {
+            style: { colors: "#a5a9b3" },
           },
         },
-      },
-      legend: {
-        position: "bottom",
-        labels: { colors: "#a5a9b3" },
-        onItemClick: {
-          toggleDataSeries: true,
+        yaxis: {
+          labels: {
+            style: { colors: "#a5a9b3" },
+            formatter: (val: number) => {
+              return new Intl.NumberFormat("id-ID", {
+                style: "currency",
+                currency: "IDR",
+                minimumFractionDigits: 0,
+              }).format(val);
+            },
+          },
         },
-        onItemHover: {
-          highlightDataSeries: true,
+        tooltip: {
+          theme: "dark",
+          y: {
+            formatter: (val: number) => {
+              return new Intl.NumberFormat("id-ID", {
+                style: "currency",
+                currency: "IDR",
+                minimumFractionDigits: 0,
+              }).format(val);
+            },
+          },
         },
-      },
-      grid: {
-        borderColor: "#17191d",
-        strokeDashArray: 4,
-      },
-    };
+        legend: {
+          position: "bottom",
+          labels: { colors: "#a5a9b3" },
+          onItemClick: {
+            toggleDataSeries: true,
+          },
+          onItemHover: {
+            highlightDataSeries: true,
+          },
+        },
+        grid: {
+          borderColor: "#17191d",
+          strokeDashArray: 4,
+        },
+      };
 
       const instance = new ApexCharts(chartContainer, options);
       await instance.render();
