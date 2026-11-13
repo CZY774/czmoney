@@ -59,14 +59,24 @@
   // Calendar facts for the pace marker. Computed once per page load.
   const now = new Date();
   const dayOfMonth = now.getDate();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysInMonth = new Date(
+    now.getFullYear(),
+    now.getMonth() + 1,
+    0,
+  ).getDate();
   const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const pacePct = (dayOfMonth / daysInMonth) * 100;
-  const monthLabel = now.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const monthLabel = now.toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
 
   $: savingsPct =
     profile.savings_target > 0
-      ? Math.min(100, Math.max(0, (balance.total / profile.savings_target) * 100))
+      ? Math.min(
+          100,
+          Math.max(0, (balance.total / profile.savings_target) * 100),
+        )
       : 0;
   $: spentPct =
     profile.monthly_income > 0
@@ -79,19 +89,24 @@
       : null;
   $: keptPct =
     balance.income > 0
-      ? Math.min(100, Math.max(0, ((balance.income - balance.expense) / balance.income) * 100))
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            ((balance.income - balance.expense) / balance.income) * 100,
+          ),
+        )
       : 0;
 
-  $: recentByDay = recentTransactions.reduce<Array<[string, Array<Record<string, unknown>>]>>(
-    (days, t) => {
-      const key = String(t.txn_date);
-      const last = days[days.length - 1];
-      if (last && last[0] === key) last[1].push(t);
-      else days.push([key, [t]]);
-      return days;
-    },
-    [],
-  );
+  $: recentByDay = recentTransactions.reduce<
+    Array<[string, Array<Record<string, unknown>>]>
+  >((days, t) => {
+    const key = String(t.txn_date);
+    const last = days[days.length - 1];
+    if (last && last[0] === key) last[1].push(t);
+    else days.push([key, [t]]);
+    return days;
+  }, []);
 
   // Top categories, the rest folded into "Other". Same count as Reports, and a
   // category literally named "Other" folds in too. Bars are scaled to the largest.
@@ -102,7 +117,10 @@
     const items = rest.length
       ? [
           ...top,
-          { name: CHART_OTHER_LABEL, amount: rest.reduce((s, c) => s + c.amount, 0) },
+          {
+            name: CHART_OTHER_LABEL,
+            amount: rest.reduce((s, c) => s + c.amount, 0),
+          },
         ]
       : top;
     // "Other" can outweigh the top category, so scale to the largest of all bars
@@ -189,8 +207,12 @@
       return;
     }
 
-    const startDate = localDateString(new Date(now.getFullYear(), now.getMonth(), 1));
-    const endDate = localDateString(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const startDate = localDateString(
+      new Date(now.getFullYear(), now.getMonth(), 1),
+    );
+    const endDate = localDateString(
+      new Date(now.getFullYear(), now.getMonth() + 1, 0),
+    );
     const yearStart = new Date(now.getFullYear(), 0, 1);
     const lastYearStart = new Date(now.getFullYear() - 1, 0, 1);
     const lastYearSameDay = new Date(
@@ -215,39 +237,39 @@
       expense12Result,
       latestSnapshotResult,
     ] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("monthly_income, savings_target")
-          .eq("id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("transactions")
-          .select("*, categories(name)")
-          .eq("user_id", user.id)
-          .gte("txn_date", startDate)
-          .lte("txn_date", endDate)
-          .order("txn_date", { ascending: false }),
-        supabase.from("budgets").select("id").eq("user_id", user.id).limit(1),
-        supabase.rpc("expense_total", {
-          p_from: localDateString(yearStart),
-          p_to: localDateString(now),
-        }),
-        supabase.rpc("expense_total", {
-          p_from: localDateString(lastYearStart),
-          p_to: localDateString(lastYearSameDay),
-        }),
-        supabase.rpc("expense_total", {
-          p_from: localDateString(twelveMonthsStart),
-          p_to: localDateString(now),
-        }),
-        supabase
-          .from("investment_snapshots")
-          .select("amount, as_of")
-          .eq("user_id", user.id)
-          .order("as_of", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+      supabase
+        .from("profiles")
+        .select("monthly_income, savings_target")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("transactions")
+        .select("*, categories(name)")
+        .eq("user_id", user.id)
+        .gte("txn_date", startDate)
+        .lte("txn_date", endDate)
+        .order("txn_date", { ascending: false }),
+      supabase.from("budgets").select("id").eq("user_id", user.id).limit(1),
+      supabase.rpc("expense_total", {
+        p_from: localDateString(yearStart),
+        p_to: localDateString(now),
+      }),
+      supabase.rpc("expense_total", {
+        p_from: localDateString(lastYearStart),
+        p_to: localDateString(lastYearSameDay),
+      }),
+      supabase.rpc("expense_total", {
+        p_from: localDateString(twelveMonthsStart),
+        p_to: localDateString(now),
+      }),
+      supabase
+        .from("investment_snapshots")
+        .select("amount, as_of")
+        .eq("user_id", user.id)
+        .order("as_of", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     if (profileResult.data) {
       profile = profileResult.data;
@@ -440,7 +462,10 @@
   <div class="flex min-h-screen flex-col justify-center px-6 py-12">
     <main class="mx-auto w-full max-w-md">
       <p class="text-sm font-semibold text-blue-text">CZmoneY</p>
-      <h1 class="mt-6 text-3xl font-semibold tracking-tight sm:text-4xl">Track where the money goes.</h1>
+      <h1 class="mt-6 text-3xl font-semibold tracking-tight sm:text-4xl">
+        Track where the money goes.
+      </h1>
+      <!-- prettier-ignore -->
       <p class="mt-4 text-[15px] leading-relaxed text-ink-2">
         Track expenses, view reports, get insights. Works offline, and your numbers stay in your own account.
       </p>
@@ -468,7 +493,9 @@
   <div class="mx-auto max-w-[1040px] space-y-10">
     <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 class="text-xl font-semibold tracking-tight">{monthLabel}</h1>
-      <p class="font-mono text-xs text-ink-3">Day {dayOfMonth} of {daysInMonth}</p>
+      <p class="font-mono text-xs text-ink-3">
+        Day {dayOfMonth} of {daysInMonth}
+      </p>
     </header>
 
     {#if showChecklist && !dataLoading}
@@ -495,46 +522,125 @@
       <!-- Wide: balance over categories on the left, targets and insights stacked
            in one wrapper on the right. Placing the right-hand items in grid rows
            tied them to the left rows, and the shorter side got an empty gap. -->
-      <div class="grid gap-10 md:grid-cols-2 md:gap-x-10 wide:grid-cols-[7fr_5fr] wide:grid-rows-[auto_1fr_auto] wide:gap-x-16">
+      <div
+        class="grid gap-10 md:grid-cols-2 md:gap-x-10 wide:grid-cols-[7fr_5fr] wide:grid-rows-[auto_1fr_auto] wide:gap-x-16"
+      >
         <!-- Hero: balance, income and expense as lines, kept vs spent as one bar -->
-        <section class="min-w-0 md:col-span-2 wide:col-span-1 wide:col-start-1 wide:row-start-1" aria-labelledby="h-balance">
-          <h2 id="h-balance" class="text-[13px] font-medium text-ink-2">Balance</h2>
-          <p class="amt mt-2 flex w-fit max-w-full items-baseline gap-[0.18em] border-b-[3px] border-double border-ink-3 pb-3.5 text-[clamp(2.5rem,8vw,4.75rem)] leading-none font-medium tracking-[-0.035em]">
+        <section
+          class="min-w-0 md:col-span-2 wide:col-span-1 wide:col-start-1 wide:row-start-1"
+          aria-labelledby="h-balance"
+        >
+          <h2 id="h-balance" class="text-[13px] font-medium text-ink-2">
+            Balance
+          </h2>
+          <p
+            class="amt mt-2 flex w-fit max-w-full items-baseline gap-[0.18em] border-b-[3px] border-double border-ink-3 pb-3.5 text-[clamp(2.5rem,8vw,4.75rem)] leading-none font-medium tracking-[-0.035em]"
+          >
             {#if balance.total < 0}<span>−</span>{/if}
-            <span class="text-[0.36em] font-medium tracking-normal font-sans text-ink-2">Rp</span>
+            <span
+              class="text-[0.36em] font-medium tracking-normal font-sans text-ink-2"
+              >Rp</span
+            >
             <span>{formatFigure(balance.total)}</span>
           </p>
           {#if balance.total < 0}
-            <p class="mt-2 text-sm text-ink-2">Expense is higher than income this month.</p>
+            <p class="mt-2 text-sm text-ink-2">
+              Expense is higher than income this month.
+            </p>
           {/if}
 
           <dl class="mt-6 grid gap-2.5">
             <div class="flex items-baseline gap-2.5">
               <dt class="text-sm text-ink-2">Income</dt>
-              <i class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"></i>
-              <dd class="amt text-[15px] text-blue-text">+ Rp {formatFigure(balance.income)}</dd>
+              <i
+                class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
+              ></i>
+              <dd class="amt text-[15px] text-blue-text">
+                + Rp {formatFigure(balance.income)}
+              </dd>
             </div>
             <div class="flex items-baseline gap-2.5">
               <dt class="text-sm text-ink-2">Expense</dt>
-              <i class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"></i>
-              <dd class="amt text-[15px]">− Rp {formatFigure(balance.expense)}</dd>
+              <i
+                class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
+              ></i>
+              <dd class="amt text-[15px]">
+                − Rp {formatFigure(balance.expense)}
+              </dd>
             </div>
             {#if ytd}
               <div class="flex flex-wrap items-baseline gap-x-2.5">
-                <dt class="text-sm text-ink-2">Expense this year<button type="button" class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showYtdNote ? 'text-blue-text' : 'text-ink-3 hover:text-foreground'}" aria-label="How expense this year is counted" aria-expanded={showYtdNote} aria-controls="ytd-note" on:click={() => (showYtdNote = !showYtdNote)}><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></button></dt>
-                <i class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"></i>
+                <dt class="text-sm text-ink-2">
+                  Expense this year<button
+                    type="button"
+                    class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showYtdNote
+                      ? 'text-blue-text'
+                      : 'text-ink-3 hover:text-foreground'}"
+                    aria-label="How expense this year is counted"
+                    aria-expanded={showYtdNote}
+                    aria-controls="ytd-note"
+                    on:click={() => (showYtdNote = !showYtdNote)}
+                    ><svg
+                      class="size-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      ><circle cx="12" cy="12" r="10" /><path
+                        d="M12 16v-4M12 8h.01"
+                      /></svg
+                    ></button
+                  >
+                </dt>
+                <i
+                  class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
+                ></i>
                 <dd class="amt text-[15px]">Rp {formatFigure(ytd.current)}</dd>
                 {#if showYtdNote}
+                  <!-- prettier-ignore -->
                   <dd id="ytd-note" class="mt-1 basis-full max-w-prose text-xs leading-relaxed text-ink-3">All expenses from 1 January to today. The line below covers 1 January to the same date last year.</dd>
                 {/if}
               </div>
             {/if}
             {#if fourPercent}
               <div class="flex flex-wrap items-baseline gap-x-2.5">
-                <dt class="text-sm text-ink-2">4% rule target<button type="button" class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showFourPercentNote ? 'text-blue-text' : 'text-ink-3 hover:text-foreground'}" aria-label="What the 4% rule target means" aria-expanded={showFourPercentNote} aria-controls="four-percent-note" on:click={() => (showFourPercentNote = !showFourPercentNote)}><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></button></dt>
-                <i class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"></i>
-                <dd class="amt text-[15px]">Rp {formatFigure(fourPercent.target)}</dd>
+                <dt class="text-sm text-ink-2">
+                  4% rule target<button
+                    type="button"
+                    class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showFourPercentNote
+                      ? 'text-blue-text'
+                      : 'text-ink-3 hover:text-foreground'}"
+                    aria-label="What the 4% rule target means"
+                    aria-expanded={showFourPercentNote}
+                    aria-controls="four-percent-note"
+                    on:click={() =>
+                      (showFourPercentNote = !showFourPercentNote)}
+                    ><svg
+                      class="size-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      ><circle cx="12" cy="12" r="10" /><path
+                        d="M12 16v-4M12 8h.01"
+                      /></svg
+                    ></button
+                  >
+                </dt>
+                <i
+                  class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
+                ></i>
+                <dd class="amt text-[15px]">
+                  Rp {formatFigure(fourPercent.target)}
+                </dd>
                 {#if showFourPercentNote}
+                  <!-- prettier-ignore -->
                   <dd id="four-percent-note" class="mt-1 basis-full max-w-prose text-xs leading-relaxed text-ink-3">Invested assets that would let you withdraw 4% a year to cover what you spent in the last 12 months. It is 25 × Rp {formatFigure(Math.round(fourPercent.target / 25))}, your expenses over the last 12 months. Progress uses the latest invested assets entry in Settings.</dd>
                 {/if}
               </div>
@@ -542,13 +648,32 @@
           </dl>
 
           {#if balance.income > 0}
-            <div class="mt-6 flex h-2 gap-0.5" role="img" aria-label="{formatPct(keptPct)} of income kept, {formatPct(100 - keptPct)} spent">
-              <i class="block h-full rounded-l-sm bg-primary" style="width: {keptPct}%"></i>
+            <div
+              class="mt-6 flex h-2 gap-0.5"
+              role="img"
+              aria-label="{formatPct(keptPct)} of income kept, {formatPct(
+                100 - keptPct,
+              )} spent"
+            >
+              <i
+                class="block h-full rounded-l-sm bg-primary"
+                style="width: {keptPct}%"
+              ></i>
               <i class="block h-full flex-1 rounded-r-sm bg-spent"></i>
             </div>
-            <p class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3">
-              <span class="inline-flex items-center gap-2"><i class="size-2 rounded-sm bg-primary"></i>{formatPct(keptPct)} of income kept</span>
-              <span class="inline-flex items-center gap-2"><i class="size-2 rounded-sm bg-spent"></i>{formatPct(100 - keptPct)} spent</span>
+            <p
+              class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
+            >
+              <span class="inline-flex items-center gap-2"
+                ><i class="size-2 rounded-sm bg-primary"></i>{formatPct(
+                  keptPct,
+                )} of income kept</span
+              >
+              <span class="inline-flex items-center gap-2"
+                ><i class="size-2 rounded-sm bg-spent"></i>{formatPct(
+                  100 - keptPct,
+                )} spent</span
+              >
             </p>
           {/if}
 
@@ -560,12 +685,18 @@
 
           {#if fourPercent}
             {#if fourPercent.snapshot}
+              <!-- prettier-ignore -->
               <p class="mt-2 font-mono text-xs text-ink-3">
                 {fourPercentPct !== null ? `${formatPct(fourPercentPct)} of target, ` : ""}Rp {formatFigure(fourPercent.snapshot.amount)} invested as of {formatShortDate(fourPercent.snapshot.as_of)}
               </p>
             {:else}
               <p class="mt-2 text-sm text-ink-2">
-                <a href={resolve("/settings")} data-sveltekit-preload-data class="text-blue-text underline-offset-4 hover:underline">Add invested assets</a> to track progress.
+                <a
+                  href={resolve("/settings")}
+                  data-sveltekit-preload-data
+                  class="text-blue-text underline-offset-4 hover:underline"
+                  >Add invested assets</a
+                > to track progress.
               </p>
             {/if}
           {/if}
@@ -580,24 +711,50 @@
           </a>
         </section>
 
-        <div class="grid min-w-0 content-start gap-10 md:col-span-2 wide:col-span-1 wide:col-start-2 wide:row-span-2 wide:row-start-1">
+        <div
+          class="grid min-w-0 content-start gap-10 md:col-span-2 wide:col-span-1 wide:col-start-2 wide:row-span-2 wide:row-start-1"
+        >
           <!-- Targets -->
           {#if profile.savings_target > 0 || profile.monthly_income > 0}
-            <section class="min-w-0 border-t border-border pt-5" aria-labelledby="h-targets">
-              <h2 id="h-targets" class="pb-4 text-[15px] font-semibold">Targets</h2>
+            <section
+              class="min-w-0 border-t border-border pt-5"
+              aria-labelledby="h-targets"
+            >
+              <h2 id="h-targets" class="pb-4 text-[15px] font-semibold">
+                Targets
+              </h2>
               <div class="grid gap-7 md:grid-cols-2 md:gap-10 wide:grid-cols-1">
                 {#if profile.savings_target > 0}
                   <div>
                     <div class="flex items-baseline justify-between gap-3">
                       <span class="text-sm text-ink-2">Savings target</span>
-                      <span class="amt text-[22px] leading-none">{formatPct(savingsPct)}</span>
+                      <span class="amt text-[22px] leading-none"
+                        >{formatPct(savingsPct)}</span
+                      >
                     </div>
-                    <div class="mt-3 h-1.5 rounded-sm bg-blue-track" role="img" aria-label="{formatPct(savingsPct)} of savings target">
-                      <i class="block h-full rounded-r-sm bg-primary" style="width: {savingsPct}%"></i>
+                    <div
+                      class="mt-3 h-1.5 rounded-sm bg-blue-track"
+                      role="img"
+                      aria-label="{formatPct(savingsPct)} of savings target"
+                    >
+                      <i
+                        class="block h-full rounded-r-sm bg-primary"
+                        style="width: {savingsPct}%"
+                      ></i>
                     </div>
-                    <p class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3">
-                      <span>Rp {formatFigure(balance.total)} of Rp {formatFigure(profile.savings_target)}</span>
-                      <span>Rp {formatFigure(Math.max(0, profile.savings_target - balance.total))} to go</span>
+                    <p
+                      class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
+                    >
+                      <span
+                        >Rp {formatFigure(balance.total)} of Rp {formatFigure(
+                          profile.savings_target,
+                        )}</span
+                      >
+                      <span
+                        >Rp {formatFigure(
+                          Math.max(0, profile.savings_target - balance.total),
+                        )} to go</span
+                      >
                     </p>
                   </div>
                 {/if}
@@ -605,18 +762,51 @@
                 {#if profile.monthly_income > 0}
                   <div>
                     <div class="flex items-baseline justify-between gap-3">
-                      <span class="text-sm text-ink-2">Spent of monthly income</span>
-                      <span class="amt text-[22px] leading-none {spendingAhead ? 'text-warning' : ''}">{formatPct(spentPct)}</span>
+                      <span class="text-sm text-ink-2"
+                        >Spent of monthly income</span
+                      >
+                      <span
+                        class="amt text-[22px] leading-none {spendingAhead
+                          ? 'text-warning'
+                          : ''}">{formatPct(spentPct)}</span
+                      >
                     </div>
-                    <div class="relative mt-3 h-1.5 rounded-sm {spendingAhead ? 'bg-warning-track' : 'bg-blue-track'}" role="img" aria-label="{formatPct(spentPct)} of monthly income spent, {formatPct(pacePct)} of the month gone">
-                      <i class="block h-full rounded-r-sm {spendingAhead ? 'bg-warning' : 'bg-primary'}" style="width: {Math.min(100, spentPct)}%"></i>
-                      <b class="absolute -top-1 -bottom-1 w-0.5 -ml-px rounded-full bg-foreground shadow-[0_0_0_2px_var(--color-background)]" style="left: {pacePct}%" title="Today, day {dayOfMonth} of {daysInMonth}"></b>
+                    <div
+                      class="relative mt-3 h-1.5 rounded-sm {spendingAhead
+                        ? 'bg-warning-track'
+                        : 'bg-blue-track'}"
+                      role="img"
+                      aria-label="{formatPct(
+                        spentPct,
+                      )} of monthly income spent, {formatPct(
+                        pacePct,
+                      )} of the month gone"
+                    >
+                      <i
+                        class="block h-full rounded-r-sm {spendingAhead
+                          ? 'bg-warning'
+                          : 'bg-primary'}"
+                        style="width: {Math.min(100, spentPct)}%"
+                      ></i>
+                      <b
+                        class="absolute -top-1 -bottom-1 w-0.5 -ml-px rounded-full bg-foreground shadow-[0_0_0_2px_var(--color-background)]"
+                        style="left: {pacePct}%"
+                        title="Today, day {dayOfMonth} of {daysInMonth}"
+                      ></b>
                     </div>
-                    <p class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3">
-                      <span>Rp {formatFigure(balance.expense)} of Rp {formatFigure(profile.monthly_income)}</span>
+                    <p
+                      class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
+                    >
+                      <span
+                        >Rp {formatFigure(balance.expense)} of Rp {formatFigure(
+                          profile.monthly_income,
+                        )}</span
+                      >
                       <span class="inline-flex items-center gap-2">
                         {#if spendingAhead}
-                          <i class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"></i>Faster than the month
+                          <i
+                            class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
+                          ></i>Faster than the month
                         {:else}
                           {formatPct(pacePct)} of the month gone
                         {/if}
@@ -636,21 +826,47 @@
 
         <!-- Spending by category: one series, so one color on every bar -->
         {#if rankedCategories.length > 0}
-          <section class="min-w-0 border-t border-border pt-5 md:col-span-2 wide:col-span-1 wide:col-start-1 wide:row-start-2" aria-labelledby="h-cats">
+          <section
+            class="min-w-0 border-t border-border pt-5 md:col-span-2 wide:col-span-1 wide:col-start-1 wide:row-start-2"
+            aria-labelledby="h-cats"
+          >
             <div class="flex items-baseline justify-between gap-4 pb-4">
-              <h2 id="h-cats" class="text-[15px] font-semibold">Spending by category</h2>
-              <a href={resolve("/reports")} data-sveltekit-preload-data class="inline-flex items-center gap-1.5 text-[13px] text-blue-text hover:underline">Reports</a>
+              <h2 id="h-cats" class="text-[15px] font-semibold">
+                Spending by category
+              </h2>
+              <a
+                href={resolve("/reports")}
+                data-sveltekit-preload-data
+                class="inline-flex items-center gap-1.5 text-[13px] text-blue-text hover:underline"
+                >Reports</a
+              >
             </div>
             <ol class="grid gap-4">
               {#each rankedCategories as category (category.name)}
                 <li>
-                  <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3">
+                  <div
+                    class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3"
+                  >
                     <span class="truncate text-sm">{category.name}</span>
-                    <span class="w-[5ch] text-right font-mono text-xs text-ink-3">{category.share.toFixed(1)}%</span>
-                    <span class="amt min-w-[13ch] text-right text-sm">Rp {formatFigure(category.amount)}</span>
+                    <span
+                      class="w-[5ch] text-right font-mono text-xs text-ink-3"
+                      >{category.share.toFixed(1)}%</span
+                    >
+                    <span class="amt min-w-[13ch] text-right text-sm"
+                      >Rp {formatFigure(category.amount)}</span
+                    >
                   </div>
-                  <div class="mt-2 h-1 bg-transparent" role="img" aria-label="{category.name}, {formatPct(category.width)} of the largest category">
-                    <i class="block h-full rounded-r-sm bg-primary" style="width: {category.width}%"></i>
+                  <div
+                    class="mt-2 h-1 bg-transparent"
+                    role="img"
+                    aria-label="{category.name}, {formatPct(
+                      category.width,
+                    )} of the largest category"
+                  >
+                    <i
+                      class="block h-full rounded-r-sm bg-primary"
+                      style="width: {category.width}%"
+                    ></i>
                   </div>
                 </li>
               {/each}
@@ -659,26 +875,56 @@
         {/if}
 
         <!-- Recent transactions, grouped by day -->
-        <section class="min-w-0 border-t border-border pt-5 md:col-span-2 wide:row-start-3" aria-labelledby="h-recent">
+        <section
+          class="min-w-0 border-t border-border pt-5 md:col-span-2 wide:row-start-3"
+          aria-labelledby="h-recent"
+        >
           <div class="flex items-baseline justify-between gap-4 pb-4">
-            <h2 id="h-recent" class="text-[15px] font-semibold">Recent transactions</h2>
-            <a href={resolve("/transactions")} data-sveltekit-preload-data class="inline-flex items-center gap-1.5 text-[13px] text-blue-text hover:underline">All transactions</a>
+            <h2 id="h-recent" class="text-[15px] font-semibold">
+              Recent transactions
+            </h2>
+            <a
+              href={resolve("/transactions")}
+              data-sveltekit-preload-data
+              class="inline-flex items-center gap-1.5 text-[13px] text-blue-text hover:underline"
+              >All transactions</a
+            >
           </div>
 
           {#if recentByDay.length === 0}
-            <p class="py-8 text-center text-sm text-ink-2">No transactions yet.</p>
+            <p class="py-8 text-center text-sm text-ink-2">
+              No transactions yet.
+            </p>
           {:else}
             {#each recentByDay as [day, items] (day)}
               <div>
-                <h3 class="pt-4 pb-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase first:pt-0">{formatDay(day)}</h3>
+                <h3
+                  class="pt-4 pb-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase first:pt-0"
+                >
+                  {formatDay(day)}
+                </h3>
                 <ul>
                   {#each items as transaction (transaction.id)}
-                    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-t border-border py-3 md:grid-cols-[minmax(0,1fr)_120px_minmax(12ch,auto)]">
-                      <span class="truncate text-sm md:text-[15px]">{transaction.description || "No description"}</span>
-                      <span class="amt text-sm {transaction.type === 'income' ? 'text-blue-text' : ''}">
-                        {transaction.type === "income" ? "+" : "−"} Rp {formatFigure(transaction.amount as number)}
+                    <li
+                      class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-t border-border py-3 md:grid-cols-[minmax(0,1fr)_120px_minmax(12ch,auto)]"
+                    >
+                      <span class="truncate text-sm md:text-[15px]"
+                        >{transaction.description || "No description"}</span
+                      >
+                      <span
+                        class="amt text-sm {transaction.type === 'income'
+                          ? 'text-blue-text'
+                          : ''}"
+                      >
+                        {transaction.type === "income" ? "+" : "−"} Rp {formatFigure(
+                          transaction.amount as number,
+                        )}
                       </span>
-                      <span class="col-start-1 text-[13px] text-ink-3 md:col-start-auto md:text-sm">{(transaction.categories as { name?: string } | null)?.name ?? "No Category"}</span>
+                      <span
+                        class="col-start-1 text-[13px] text-ink-3 md:col-start-auto md:text-sm"
+                        >{(transaction.categories as { name?: string } | null)
+                          ?.name ?? "No Category"}</span
+                      >
                     </li>
                   {/each}
                 </ul>
@@ -687,7 +933,6 @@
           {/if}
         </section>
       </div>
-
     {/if}
   </div>
 {/if}
