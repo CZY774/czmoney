@@ -7,7 +7,10 @@
   // Series name -> hex, built once by the Reports page for both charts
   export let colors: Map<string, string> = new Map();
 
-  function sliceColors(items: Array<{ name: string }>, map: Map<string, string>) {
+  function sliceColors(
+    items: Array<{ name: string }>,
+    map: Map<string, string>,
+  ) {
     return items.map((d) => map.get(d.name) ?? CHART_OTHER_COLOR);
   }
 
@@ -39,7 +42,13 @@
     };
   });
 
-  $: if (browser && ApexCharts && chartContainer && !loading && categories.length > 0) {
+  $: if (
+    browser &&
+    ApexCharts &&
+    chartContainer &&
+    !loading &&
+    categories.length > 0
+  ) {
     renderChart();
   }
 
@@ -113,6 +122,7 @@
       }
 
       chart = new ApexCharts(chartContainer, options);
+      // prettier-ignore
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       chart.render().catch((err: any) => console.warn("Chart render failed:", err));
     } catch (error) {
@@ -122,7 +132,9 @@
 </script>
 
 {#if loading}
-  <div class="w-full min-h-[300px] sm:min-h-[320px] bg-card/50 rounded-lg animate-pulse flex items-center justify-center">
+  <div
+    class="w-full min-h-[300px] sm:min-h-[320px] bg-card/50 rounded-lg animate-pulse flex items-center justify-center"
+  >
     <div class="text-muted-foreground text-sm">Loading chart...</div>
   </div>
 {:else if categories.length > 0}
