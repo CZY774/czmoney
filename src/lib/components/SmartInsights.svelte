@@ -17,8 +17,14 @@
 
   // Severity is carried by shape and label. Color only reinforces it.
   const severityMeta = {
-    critical: { label: "Critical", shape: "bg-critical [clip-path:polygon(50%_4%,100%_96%,0_96%)]" },
-    high: { label: "High", shape: "bg-serious [clip-path:polygon(50%_4%,100%_96%,0_96%)]" },
+    critical: {
+      label: "Critical",
+      shape: "bg-critical [clip-path:polygon(50%_4%,100%_96%,0_96%)]",
+    },
+    high: {
+      label: "High",
+      shape: "bg-serious [clip-path:polygon(50%_4%,100%_96%,0_96%)]",
+    },
     medium: { label: "Medium", shape: "rounded-full bg-warning" },
     low: { label: "Low", shape: "rounded-full border-[1.5px] border-ink-3" },
   };
@@ -73,13 +79,20 @@
     <ul>
       {#each insights as insight (insight.title)}
         {@const meta = severityMeta[insight.severity]}
-        <li class="grid grid-cols-[78px_minmax(0,1fr)] gap-3 border-t border-border py-3.5">
-          <span class="flex items-center gap-2 pt-0.5 font-mono text-[11px] tracking-[0.06em] text-ink-2 uppercase">
-            <i class="inline-block size-[9px] flex-none {meta.shape}"></i>{meta.label}
+        <li
+          class="grid grid-cols-[78px_minmax(0,1fr)] gap-3 border-t border-border py-3.5"
+        >
+          <span
+            class="flex items-center gap-2 pt-0.5 font-mono text-[11px] tracking-[0.06em] text-ink-2 uppercase"
+          >
+            <i class="inline-block size-[9px] flex-none {meta.shape}"
+            ></i>{meta.label}
           </span>
           <div class="min-w-0">
             <p class="font-medium">{insight.title}</p>
-            <p class="mt-1 text-[13.5px] leading-normal text-ink-2">{insight.message}</p>
+            <p class="mt-1 text-[13.5px] leading-normal text-ink-2">
+              {insight.message}
+            </p>
           </div>
         </li>
       {/each}
