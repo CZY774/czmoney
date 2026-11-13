@@ -32,8 +32,12 @@
     aria-labelledby="confirm-title"
     tabindex="-1"
   >
-    <div class="w-full max-w-md rounded-t-2xl border border-border bg-background p-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:rounded-2xl sm:p-6">
-      <h2 id="confirm-title" class="text-lg font-semibold tracking-tight">{title}</h2>
+    <div
+      class="w-full max-w-md rounded-t-2xl border border-border bg-background p-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:rounded-2xl sm:p-6"
+    >
+      <h2 id="confirm-title" class="text-lg font-semibold tracking-tight">
+        {title}
+      </h2>
       <p class="mt-2 text-sm text-ink-2">{message}</p>
 
       <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
