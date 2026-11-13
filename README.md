@@ -76,6 +76,8 @@ static/
   manifest.json
   robots.txt
   sitemap.xml
+tests/
+  harness/             Hand-run Playwright checks against the dev server, with Supabase and /api mocked
 ```
 
 ## Database Setup for the Dashboard
@@ -120,6 +122,8 @@ npm run check
 npm run lint
 npm run build
 ```
+
+`npm run lint` runs `prettier --check .`, then ESLint. `.prettierrc` loads `prettier-plugin-svelte`, so `.svelte` files are checked along with the rest; `npm run format` rewrites anything that fails. A few elements carry `<!-- prettier-ignore -->` because rewrapping them would change the text shown on screen.
 
 ## Deployment
 
