@@ -40,7 +40,9 @@
 
     {#if error}
       <p class="mt-4 flex items-start gap-2 text-sm text-critical" role="alert">
-        <i class="mt-1.5 inline-block size-[9px] flex-none bg-critical [clip-path:polygon(50%_4%,100%_96%,0_96%)]"></i>
+        <i
+          class="mt-1.5 inline-block size-[9px] flex-none bg-critical [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
+        ></i>
         {error}
       </p>
     {/if}
@@ -48,13 +50,27 @@
     <form on:submit|preventDefault={handleLogin} class="mt-8 grid gap-5">
       <div>
         <label for="email" class="mb-1.5 block text-sm text-ink-2">Email</label>
-        <input id="email" type="email" bind:value={email} required autocomplete="email" placeholder="you@example.com" class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3" />
+        <input
+          id="email"
+          type="email"
+          bind:value={email}
+          required
+          autocomplete="email"
+          placeholder="you@example.com"
+          class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+        />
       </div>
 
       <div>
         <div class="flex items-baseline justify-between">
-          <label for="password" class="mb-1.5 block text-sm text-ink-2">Password</label>
-          <a href={resolve("/auth/forgot-password")} class="mb-1.5 text-sm text-blue-text hover:underline">Forgot password?</a>
+          <label for="password" class="mb-1.5 block text-sm text-ink-2"
+            >Password</label
+          >
+          <a
+            href={resolve("/auth/forgot-password")}
+            class="mb-1.5 text-sm text-blue-text hover:underline"
+            >Forgot password?</a
+          >
         </div>
         <div class="relative">
           <input
@@ -81,14 +97,20 @@
         </div>
       </div>
 
-      <button type="submit" disabled={loading} class="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]">
+      <button
+        type="submit"
+        disabled={loading}
+        class="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
+      >
         {loading ? "Signing in" : "Sign in"}
       </button>
     </form>
 
     <p class="mt-8 text-sm text-ink-2">
       No account yet?
-      <a href={resolve("/auth/register")} class="text-blue-text hover:underline">Create one</a>
+      <a href={resolve("/auth/register")} class="text-blue-text hover:underline"
+        >Create one</a
+      >
     </p>
   </div>
 </div>
