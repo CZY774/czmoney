@@ -35,7 +35,10 @@
   let unsubscribe: (() => void) | null = null;
 
   let selectedPeriod: 3 | 6 | 12 = 3;
-  type TrendData = { months: string[]; categories: Array<{ name: string; color: string; amounts: number[] }> };
+  type TrendData = {
+    months: string[];
+    categories: Array<{ name: string; color: string; amounts: number[] }>;
+  };
   let trendData: TrendData | null = null;
   // 12 months from the API, loaded once. The 3 and 6 month views are slices of it.
   let yearTrend: TrendData | null = null;
@@ -48,7 +51,10 @@
     categories: Array<{ name: string; amounts: number[] }>;
   }) {
     return data.categories
-      .map((c) => ({ name: c.name, total: c.amounts.reduce((sum, v) => sum + v, 0) }))
+      .map((c) => ({
+        name: c.name,
+        total: c.amounts.reduce((sum, v) => sum + v, 0),
+      }))
       .sort((a, b) => b.total - a.total)
       .map((c) => c.name);
   }
@@ -71,7 +77,9 @@
       ...categoryData.map((c) => c.name),
       ...(trendData ? rankByTrendTotals(trendData) : []),
     ]),
-  ].filter((name) => name !== CHART_OTHER_LABEL && name !== UNCATEGORIZED_LABEL);
+  ].filter(
+    (name) => name !== CHART_OTHER_LABEL && name !== UNCATEGORIZED_LABEL,
+  );
   $: rankedNames = categoryData.some((c) => c.name === UNCATEGORIZED_LABEL)
     ? [...namedRanking, UNCATEGORIZED_LABEL]
     : namedRanking;
@@ -97,7 +105,10 @@
 
   // Trends: categories outside the color map merge into one "Other" series
   function mergeTrendSeries(
-    data: { months: string[]; categories: Array<{ name: string; amounts: number[] }> },
+    data: {
+      months: string[];
+      categories: Array<{ name: string; amounts: number[] }>;
+    },
     map: Map<string, string>,
   ) {
     const top = data.categories
@@ -181,7 +192,10 @@
     if (!user) return;
     const requestedMonth = selectedMonth;
     const monthKey = `reports-month:${user.id}:${requestedMonth}`;
-    const cachedMonth = readPageCache<{ monthlyData: typeof monthlyData; categoryData: typeof categoryData }>(monthKey);
+    const cachedMonth = readPageCache<{
+      monthlyData: typeof monthlyData;
+      categoryData: typeof categoryData;
+    }>(monthKey);
     if (cachedMonth) {
       monthlyData = { ...cachedMonth.monthlyData };
       categoryData = [...cachedMonth.categoryData];
@@ -231,7 +245,10 @@
         .map(([name, amount]) => ({ name, amount }))
         .sort((a, b) => b.amount - a.amount);
 
-      writePageCache(monthKey, { monthlyData: { ...monthlyData }, categoryData: [...categoryData] });
+      writePageCache(monthKey, {
+        monthlyData: { ...monthlyData },
+        categoryData: [...categoryData],
+      });
     }
 
     dataLoading = false;
@@ -241,7 +258,11 @@
     if (!user) return;
 
     const aiKey = `reports-ai:${user.id}:${selectedMonth}`;
-    const cachedAI = readPageCache<{ summary: string; generatedAt: string | null; isStale: boolean }>(aiKey);
+    const cachedAI = readPageCache<{
+      summary: string;
+      generatedAt: string | null;
+      isStale: boolean;
+    }>(aiKey);
     if (cachedAI) {
       aiSummary = cachedAI.summary;
       aiGeneratedAt = cachedAI.generatedAt;
@@ -268,7 +289,11 @@
         aiSummary = data.summary;
         aiGeneratedAt = data.generated_at;
         aiIsStale = data.is_stale || false;
-        writePageCache(aiKey, { summary: aiSummary, generatedAt: aiGeneratedAt, isStale: aiIsStale });
+        writePageCache(aiKey, {
+          summary: aiSummary,
+          generatedAt: aiGeneratedAt,
+          isStale: aiIsStale,
+        });
       }
     } catch (error) {
       console.error("Failed to load AI summary:", error);
@@ -314,7 +339,11 @@
       aiGeneratedAt = data.generated_at;
       aiIsStale = false;
       if (user) {
-        writePageCache(`reports-ai:${user.id}:${selectedMonth}`, { summary: aiSummary, generatedAt: aiGeneratedAt, isStale: aiIsStale });
+        writePageCache(`reports-ai:${user.id}:${selectedMonth}`, {
+          summary: aiSummary,
+          generatedAt: aiGeneratedAt,
+          isStale: aiIsStale,
+        });
       }
       toast.success("AI summary ready");
     } catch (error) {
@@ -496,7 +525,9 @@
   <header class="flex flex-wrap items-end justify-between gap-4">
     <div class="space-y-1">
       <h1 class="text-xl font-semibold tracking-tight">Reports</h1>
-      <p class="text-sm text-ink-2">Pick a month. Every figure on the page covers that month.</p>
+      <p class="text-sm text-ink-2">
+        Pick a month. Every figure on the page covers that month.
+      </p>
     </div>
     <div class="flex gap-2">
       <button
@@ -518,7 +549,9 @@
   </header>
 
   <div class="max-w-xs">
-    <label for="month-select" class="mb-1.5 block text-xs text-ink-2">Month</label>
+    <label for="month-select" class="mb-1.5 block text-xs text-ink-2"
+      >Month</label
+    >
     <input
       id="month-select"
       type="month"
@@ -542,16 +575,26 @@
       <dl class="grid gap-6 md:grid-cols-3 md:gap-10">
         <div>
           <dt class="text-sm text-ink-2">Income</dt>
-          <dd class="amt mt-1 text-[22px] text-blue-text">{formatCurrency(monthlyData.income)}</dd>
+          <dd class="amt mt-1 text-[22px] text-blue-text">
+            {formatCurrency(monthlyData.income)}
+          </dd>
         </div>
         <div>
           <dt class="text-sm text-ink-2">Expense</dt>
-          <dd class="amt mt-1 text-[22px]">{formatCurrency(monthlyData.expense)}</dd>
+          <dd class="amt mt-1 text-[22px]">
+            {formatCurrency(monthlyData.expense)}
+          </dd>
         </div>
         <div>
           <dt class="text-sm text-ink-2">Net balance</dt>
-          <dd class="amt mt-1 text-[22px] {monthlyData.balance < 0 ? 'text-critical' : ''}">
-            {monthlyData.balance < 0 ? "−" : ""}{formatCurrency(Math.abs(monthlyData.balance))}
+          <dd
+            class="amt mt-1 text-[22px] {monthlyData.balance < 0
+              ? 'text-critical'
+              : ''}"
+          >
+            {monthlyData.balance < 0 ? "−" : ""}{formatCurrency(
+              Math.abs(monthlyData.balance),
+            )}
           </dd>
         </div>
       </dl>
@@ -567,29 +610,45 @@
           disabled={generatingAI || !monthlyData.transactions.length}
           class="min-h-10 rounded-lg border border-rule-strong px-4 text-sm hover:bg-accent disabled:opacity-40"
         >
-          {generatingAI ? "Generating" : aiSummary ? "Refresh" : "Generate summary"}
+          {generatingAI
+            ? "Generating"
+            : aiSummary
+              ? "Refresh"
+              : "Generate summary"}
         </button>
       </div>
 
       {#if aiSummary}
         {#if aiIsStale}
           <p class="mb-3 flex items-center gap-2 text-sm text-warning">
-            <i class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"></i>
+            <i
+              class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
+            ></i>
             Data has changed since this summary. Refresh for updated insights.
           </p>
         {:else if aiGeneratedAt}
           <p class="mb-3 font-mono text-xs text-ink-3">
-            Up to date, as of {new Date(aiGeneratedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+            Up to date, as of {new Date(aiGeneratedAt).toLocaleString("id-ID", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
           </p>
         {/if}
-        <p class="border-l-2 border-primary pl-4 text-[15px] leading-relaxed">{aiSummary}</p>
+        <p class="border-l-2 border-primary pl-4 text-[15px] leading-relaxed">
+          {aiSummary}
+        </p>
+        <!-- prettier-ignore -->
         <p class="mt-4 text-xs text-ink-3">
           Longer descriptions give the AI more to work with. "Bus ticket Jakarta to Bandung" tells it more than "transport".
         </p>
       {:else if !monthlyData.transactions.length}
-        <p class="text-sm text-ink-2">No transactions this month. Add some to get AI insights.</p>
+        <p class="text-sm text-ink-2">
+          No transactions this month. Add some to get AI insights.
+        </p>
       {:else}
-        <p class="text-sm text-ink-2">Generate a summary for an AI read on this month's spending.</p>
+        <p class="text-sm text-ink-2">
+          Generate a summary for an AI read on this month's spending.
+        </p>
       {/if}
     </section>
 
@@ -604,12 +663,15 @@
               aria-pressed={selectedPeriod === period}
               aria-label="{period} months"
               on:click={() => setPeriod(period as 3 | 6 | 12)}
-              class="min-h-10 rounded-lg px-3 whitespace-nowrap {selectedPeriod === period
+              class="min-h-10 rounded-lg px-3 whitespace-nowrap {selectedPeriod ===
+              period
                 ? 'bg-blue-wash text-foreground underline decoration-primary underline-offset-4'
                 : 'text-ink-2 hover:text-foreground'}"
             >
               <!-- "months" does not fit three times on a Fold cover screen -->
-              {period}<span class="max-[21rem]:hidden">&nbsp;months</span><span class="min-[21rem]:hidden">&nbsp;mo</span>
+              {period}<span class="max-[21rem]:hidden">&nbsp;months</span><span
+                class="min-[21rem]:hidden">&nbsp;mo</span
+              >
             </button>
           {/each}
         </div>
@@ -620,28 +682,38 @@
       {:else if trendChartData}
         <CategoryTrendsChart data={trendChartData} colors={colorMap} />
       {:else}
-        <p class="py-10 text-center text-sm text-ink-2">No expense data for this period.</p>
+        <p class="py-10 text-center text-sm text-ink-2">
+          No expense data for this period.
+        </p>
       {/if}
     </section>
 
     <!-- Expense split -->
     {#if categoryData.length > 0}
       <section aria-labelledby="h-split" class="border-t border-border pt-5">
-        <h2 id="h-split" class="pb-4 text-[15px] font-semibold">Expense by category</h2>
+        <h2 id="h-split" class="pb-4 text-[15px] font-semibold">
+          Expense by category
+        </h2>
         <div bind:this={chartElement}>
           <CategoryChart categories={expenseSlices} colors={colorMap} />
         </div>
         <ul class="mt-6">
           {#each categoryData as category (category.name)}
-            <li class="flex items-baseline justify-between gap-4 border-t border-border py-3">
+            <li
+              class="flex items-baseline justify-between gap-4 border-t border-border py-3"
+            >
               <span class="min-w-0 truncate text-[15px]">{category.name}</span>
-              <span class="amt shrink-0 text-[15px]">{formatCurrency(category.amount)}</span>
+              <span class="amt shrink-0 text-[15px]"
+                >{formatCurrency(category.amount)}</span
+              >
             </li>
           {/each}
         </ul>
       </section>
     {:else}
-      <p class="border-t border-border pt-8 text-center text-sm text-ink-2">No expense data for this month.</p>
+      <p class="border-t border-border pt-8 text-center text-sm text-ink-2">
+        No expense data for this month.
+      </p>
     {/if}
   {/if}
 </div>
