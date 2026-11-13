@@ -44,7 +44,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - The AI cache currently uses transaction count as a staleness signal, so edits that do not change the transaction count may require manual refresh.
 - Offline support is limited to cached views and queued transaction create/update actions. Initial authentication, fresh data loading, and deleting a transaction require internet access.
 - If the access token has expired on a weak signal, a save waits until the Supabase client stops retrying the session refresh before it is queued. Reading `@supabase/auth-js` 2.75.0 puts that at about 25 to 30 seconds; it has not been measured on a phone.
-- There is no `npm test`. `tests/harness/` holds Playwright scripts that are run by hand against the dev server with Supabase and `/api` mocked. They need a `playwright-core` install outside this repository; see `tests/harness/README.md`.
+- There is no `npm test`. `tests/harness/` holds Playwright scripts that are run by hand against the dev server with Supabase and `/api` mocked. `playwright-core` is a dev dependency; the headless browser it launches is installed separately, see `tests/harness/README.md`.
 
 ## Project Structure
 
