@@ -33,7 +33,6 @@
     path.style.strokeDasharray = `${len}`;
     path.style.strokeDashoffset = `${len}`;
   }
-
 </script>
 
 <div
@@ -56,7 +55,9 @@
       use:drawZ
       on:click={() => toastStore.dismiss(t.id)}
     >
-      <svg class="pen" aria-hidden="true" focusable="false"><path class="pen-line" d="" /></svg>
+      <svg class="pen" aria-hidden="true" focusable="false"
+        ><path class="pen-line" d="" /></svg
+      >
       <div class="body">
         <svg
           class="ico"
@@ -71,7 +72,9 @@
           <path d={ICON[t.type]} />
         </svg>
         <p class="text">
-          {#if t.title}<span class="title">{t.title}</span>{/if}<span class="msg">{t.message}</span>
+          {#if t.title}<span class="title">{t.title}</span>{/if}<span
+            class="msg">{t.message}</span
+          >
         </p>
         {#if t.action}
           <button
@@ -89,7 +92,15 @@
             aria-label="Dismiss"
             on:click|stopPropagation={() => toastStore.dismiss(t.id)}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
               <path d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
