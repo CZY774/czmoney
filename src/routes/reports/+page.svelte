@@ -16,6 +16,7 @@
   } from "$lib/config/chartPalette";
 
   let user: { id: string } | null = null;
+  const UNCATEGORIZED_LABEL = "No Category";
   const today = new Date();
   let selectedMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
   let monthlyData: {
@@ -58,17 +59,22 @@
   $: yearRanking = yearTrend ? rankByTrendTotals(yearTrend) : [];
 
   // One color per category for both charts. Top N get palette slots in rank order:
-  // the 12-month ranking first, then this month's names it lacks ("No Category"
-  // is not in the trends data), then the trends period as a last resort.
+  // the 12-month ranking first, then this month's named categories it lacks, then
+  // the trends period as a last resort. "No Category" (uncategorized, never in the
+  // trends data) always comes after every named category, so it only gets a slot
+  // when one is still free; otherwise it folds into "Other".
   // A category literally named "Other" (seeded by default) never takes a slot;
   // it folds into the merged "Other" bucket so the two never share a name.
-  $: rankedNames = [
+  $: namedRanking = [
     ...new Set([
       ...yearRanking,
       ...categoryData.map((c) => c.name),
       ...(trendData ? rankByTrendTotals(trendData) : []),
     ]),
-  ].filter((name) => name !== CHART_OTHER_LABEL);
+  ].filter((name) => name !== CHART_OTHER_LABEL && name !== UNCATEGORIZED_LABEL);
+  $: rankedNames = categoryData.some((c) => c.name === UNCATEGORIZED_LABEL)
+    ? [...namedRanking, UNCATEGORIZED_LABEL]
+    : namedRanking;
   $: colorMap = new Map<string, string>(
     rankedNames
       .slice(0, CHART_TOP_N)
@@ -216,7 +222,7 @@
       transactions
         .filter((t) => t.type === "expense")
         .forEach((t) => {
-          const categoryName = t.categories?.name || "No Category";
+          const categoryName = t.categories?.name || UNCATEGORIZED_LABEL;
           categoryTotals[categoryName] =
             (categoryTotals[categoryName] || 0) + t.amount;
         });
@@ -385,7 +391,7 @@
         (t: Record<string, unknown>) => [
           t.txn_date,
           t.type,
-          (t.categories as { name?: string })?.name || "No Category",
+          (t.categories as { name?: string })?.name || UNCATEGORIZED_LABEL,
           t.amount,
           t.description || "",
         ],
