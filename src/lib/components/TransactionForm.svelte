@@ -140,7 +140,12 @@
       if (!token) {
         // A refresh that failed on the network keeps the stored session: queue it
         if (isAuthRetryableFetchError(sessionError)) {
-          await queueTransaction(action, transactionData, idempotencyKey, "network");
+          await queueTransaction(
+            action,
+            transactionData,
+            idempotencyKey,
+            "network",
+          );
           toast.success("Saved on this device");
           handled = true;
           return;
@@ -170,7 +175,12 @@
         // No answer (dropped connection or timeout). The request may still have
         // reached the server, so the queued replay reuses the same key.
         clearTimeout(timeoutId);
-        await queueTransaction(action, transactionData, idempotencyKey, "network");
+        await queueTransaction(
+          action,
+          transactionData,
+          idempotencyKey,
+          "network",
+        );
         toast.success("Saved on this device");
         handled = true;
         return;
@@ -181,7 +191,12 @@
       // Gateway errors: the gateway answered without the app's result (504 may still have run).
       // The replay reuses the same key, so a save that did land is not stored twice.
       if ([502, 503, 504].includes(response.status)) {
-        await queueTransaction(action, transactionData, idempotencyKey, "network");
+        await queueTransaction(
+          action,
+          transactionData,
+          idempotencyKey,
+          "network",
+        );
         toast.success("Saved on this device");
         handled = true;
         return;
@@ -199,7 +214,6 @@
       window.dispatchEvent(
         new CustomEvent("transactionUpdated", { detail: result.data }),
       );
-
     } catch (error) {
       console.error("Transaction save failed:", error);
       // Server rejected it (or no session): take the optimistic row back out
@@ -227,41 +241,74 @@
 </script>
 
 {#if isOpen}
-  <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-6">
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-6"
+  >
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="txn-form-title"
       class="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-border bg-background sm:rounded-2xl"
     >
-      <h2 id="txn-form-title" class="flex flex-none items-baseline gap-3 px-5 pt-5 text-lg font-semibold tracking-tight sm:px-6 sm:pt-6">
+      <h2
+        id="txn-form-title"
+        class="flex flex-none items-baseline gap-3 px-5 pt-5 text-lg font-semibold tracking-tight sm:px-6 sm:pt-6"
+      >
         {transaction ? "Edit transaction" : "Add transaction"}
         {#if isOffline}
-          <span class="text-xs font-normal text-warning">Offline, saved on this device first</span>
+          <span class="text-xs font-normal text-warning"
+            >Offline, saved on this device first</span
+          >
         {/if}
       </h2>
 
-      <form on:submit|preventDefault={handleSubmit} class="mt-5 flex min-h-0 flex-1 flex-col">
+      <form
+        on:submit|preventDefault={handleSubmit}
+        class="mt-5 flex min-h-0 flex-1 flex-col"
+      >
         <!-- Only the fields scroll. The buttons sit below them, so Cancel and Add
              stay on screen when the sheet is taller than the viewport (a phone in
              landscape is about 375px high). -->
-        <div class="grid min-h-0 flex-1 gap-4 overflow-y-auto px-5 pb-5 sm:px-6">
+        <div
+          class="grid min-h-0 flex-1 gap-4 overflow-y-auto px-5 pb-5 sm:px-6"
+        >
           <div>
-            <label for="txn-date" class="mb-1.5 block text-xs text-ink-2">Date</label>
-            <input id="txn-date" type="date" bind:value={form.txn_date} required class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground" />
+            <label for="txn-date" class="mb-1.5 block text-xs text-ink-2"
+              >Date</label
+            >
+            <input
+              id="txn-date"
+              type="date"
+              bind:value={form.txn_date}
+              required
+              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+            />
           </div>
 
           <div>
-            <label for="txn-type" class="mb-1.5 block text-xs text-ink-2">Type</label>
-            <select id="txn-type" bind:value={form.type} required class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground">
+            <label for="txn-type" class="mb-1.5 block text-xs text-ink-2"
+              >Type</label
+            >
+            <select
+              id="txn-type"
+              bind:value={form.type}
+              required
+              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+            >
               <option value="income">Income</option>
               <option value="expense">Expense</option>
             </select>
           </div>
 
           <div>
-            <label for="txn-category" class="mb-1.5 block text-xs text-ink-2">Category</label>
-            <select id="txn-category" bind:value={form.category_id} class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground">
+            <label for="txn-category" class="mb-1.5 block text-xs text-ink-2"
+              >Category</label
+            >
+            <select
+              id="txn-category"
+              bind:value={form.category_id}
+              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+            >
               <option value="">No category</option>
               {#each filteredCategories as category (category.id)}
                 <option value={category.id}>{category.name}</option>
@@ -270,7 +317,9 @@
           </div>
 
           <div>
-            <label for="txn-amount" class="mb-1.5 block text-xs text-ink-2">Amount (IDR)</label>
+            <label for="txn-amount" class="mb-1.5 block text-xs text-ink-2"
+              >Amount (IDR)</label
+            >
             <input
               id="txn-amount"
               type="number"
@@ -285,7 +334,9 @@
           </div>
 
           <div>
-            <label for="txn-description" class="mb-1.5 block text-xs text-ink-2">Description</label>
+            <label for="txn-description" class="mb-1.5 block text-xs text-ink-2"
+              >Description</label
+            >
             <input
               id="txn-description"
               type="text"
@@ -295,11 +346,15 @@
               minlength="3"
               class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
             />
-            <p class="mt-1.5 text-xs text-ink-3">A specific description gives the AI insights more to work with.</p>
+            <p class="mt-1.5 text-xs text-ink-3">
+              A specific description gives the AI insights more to work with.
+            </p>
           </div>
         </div>
 
-        <div class="flex flex-none gap-2 border-t border-border px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:justify-end sm:px-6 sm:pb-6">
+        <div
+          class="flex flex-none gap-2 border-t border-border px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:justify-end sm:px-6 sm:pb-6"
+        >
           <button
             type="button"
             on:click={closeModal}
