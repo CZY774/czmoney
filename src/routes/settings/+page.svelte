@@ -49,7 +49,10 @@
 
   function saveSettingsCache() {
     if (!user) return;
-    writePageCache(`settings:${user.id}`, { profile: { ...profile }, snapshots: [...snapshots] });
+    writePageCache(`settings:${user.id}`, {
+      profile: { ...profile },
+      snapshots: [...snapshots],
+    });
   }
 
   function handleOnline() {
@@ -77,7 +80,10 @@
         return;
       }
 
-      const cached = readPageCache<{ profile: typeof profile; snapshots: typeof snapshots }>(`settings:${user.id}`);
+      const cached = readPageCache<{
+        profile: typeof profile;
+        snapshots: typeof snapshots;
+      }>(`settings:${user.id}`);
       if (cached) {
         profile = { ...cached.profile };
         profileFromCache = JSON.stringify(profile);
@@ -121,7 +127,10 @@
         savings_target: data.savings_target || "",
         preferred_currency: data.preferred_currency || "IDR",
       };
-      if (profileFromCache === null || JSON.stringify(profile) === profileFromCache) {
+      if (
+        profileFromCache === null ||
+        JSON.stringify(profile) === profileFromCache
+      ) {
         profile = fresh;
       }
       profileFromCache = null;
@@ -361,23 +370,59 @@
         <h2 id="h-profile" class="pb-4 text-[15px] font-semibold">Profile</h2>
         <form class="grid gap-5" on:submit|preventDefault={saveProfile}>
           <div>
-            <label for="full-name" class="mb-1.5 block text-sm text-ink-2">Full name</label>
-            <input id="full-name" type="text" bind:value={profile.full_name} placeholder="Your full name" class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3" />
+            <label for="full-name" class="mb-1.5 block text-sm text-ink-2"
+              >Full name</label
+            >
+            <input
+              id="full-name"
+              type="text"
+              bind:value={profile.full_name}
+              placeholder="Your full name"
+              class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+            />
           </div>
 
           <div>
-            <label for="monthly-income" class="mb-1.5 block text-sm text-ink-2">Monthly income (IDR)</label>
-            <input id="monthly-income" type="number" inputmode="numeric" min="0" step="100000" bind:value={profile.monthly_income} placeholder="0" class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3" />
+            <label for="monthly-income" class="mb-1.5 block text-sm text-ink-2"
+              >Monthly income (IDR)</label
+            >
+            <input
+              id="monthly-income"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              step="100000"
+              bind:value={profile.monthly_income}
+              placeholder="0"
+              class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+            />
           </div>
 
           <div>
-            <label for="savings-target" class="mb-1.5 block text-sm text-ink-2">Monthly savings target (IDR)</label>
-            <input id="savings-target" type="number" inputmode="numeric" min="0" step="50000" bind:value={profile.savings_target} placeholder="0" class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3" />
+            <label for="savings-target" class="mb-1.5 block text-sm text-ink-2"
+              >Monthly savings target (IDR)</label
+            >
+            <input
+              id="savings-target"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              step="50000"
+              bind:value={profile.savings_target}
+              placeholder="0"
+              class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+            />
           </div>
 
           <div>
-            <label for="currency" class="mb-1.5 block text-sm text-ink-2">Preferred currency</label>
-            <select id="currency" bind:value={profile.preferred_currency} class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground">
+            <label for="currency" class="mb-1.5 block text-sm text-ink-2"
+              >Preferred currency</label
+            >
+            <select
+              id="currency"
+              bind:value={profile.preferred_currency}
+              class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+            >
               <option value="IDR">IDR, Indonesian rupiah</option>
               <option value="USD">USD, US dollar</option>
               <option value="EUR">EUR, euro</option>
@@ -385,7 +430,11 @@
           </div>
 
           <div>
-            <button type="submit" disabled={saving} class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]">
+            <button
+              type="submit"
+              disabled={saving}
+              class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
+            >
               {saving ? "Saving" : "Save profile"}
             </button>
           </div>
@@ -399,7 +448,11 @@
           <div class="flex items-baseline justify-between gap-4">
             <dt class="text-sm text-ink-2">Connection</dt>
             <dd class="flex items-center gap-2 text-[15px]">
-              <i class="inline-block size-[9px] {isOffline ? 'bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]' : 'rounded-full bg-blue-text'}"></i>
+              <i
+                class="inline-block size-[9px] {isOffline
+                  ? 'bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]'
+                  : 'rounded-full bg-blue-text'}"
+              ></i>
               {isOffline ? "Offline" : "Online"}
             </dd>
           </div>
@@ -410,7 +463,9 @@
           {#if syncStatus.lastSync}
             <div class="flex items-baseline justify-between gap-4">
               <dt class="text-sm text-ink-2">Last sync</dt>
-              <dd class="font-mono text-xs text-ink-3">{new Date(syncStatus.lastSync).toLocaleString()}</dd>
+              <dd class="font-mono text-xs text-ink-3">
+                {new Date(syncStatus.lastSync).toLocaleString()}
+              </dd>
             </div>
           {/if}
         </dl>
@@ -419,21 +474,33 @@
           <ul class="mt-4">
             {#each pendingItems as item (item.id)}
               {@const isDelete = item.action === "delete"}
-              <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-3">
+              <li
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-3"
+              >
                 <div class="min-w-0">
-                  <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <div
+                    class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                  >
                     {#if isDelete}
                       <span class="text-[15px]">Delete a transaction</span>
                     {:else}
-                      <span class="text-[15px] whitespace-nowrap">{formatSnapshotDate(String(item.data.txn_date))}</span>
-                      <span class="amt text-[15px] whitespace-nowrap">{formatCurrency(Number(item.data.amount))}</span>
+                      <span class="text-[15px] whitespace-nowrap"
+                        >{formatSnapshotDate(String(item.data.txn_date))}</span
+                      >
+                      <span class="amt text-[15px] whitespace-nowrap"
+                        >{formatCurrency(Number(item.data.amount))}</span
+                      >
                     {/if}
                   </div>
                   {#if !isDelete}
-                    <p class="mt-0.5 text-sm break-words text-ink-2">{pendingLabel(item)}</p>
+                    <p class="mt-0.5 text-sm break-words text-ink-2">
+                      {pendingLabel(item)}
+                    </p>
                   {/if}
                   {#if item.retryCount > 0}
-                    <p class="mt-1 text-xs break-words text-ink-3">{failureText(item)}</p>
+                    <p class="mt-1 text-xs break-words text-ink-3">
+                      {failureText(item)}
+                    </p>
                   {/if}
                 </div>
                 <div class="flex flex-none items-center">
@@ -457,6 +524,7 @@
             {/each}
           </ul>
         {/if}
+        <!-- prettier-ignore -->
         <p class="mt-4 text-sm text-ink-3">Transactions you add offline are kept on this device until they can be sent.</p>
         <button
           type="button"
@@ -470,21 +538,49 @@
 
       <!-- Invested assets -->
       <section aria-labelledby="h-assets" class="border-t border-border pt-5">
-        <h2 id="h-assets" class="pb-4 text-[15px] font-semibold">Invested assets</h2>
+        <h2 id="h-assets" class="pb-4 text-[15px] font-semibold">
+          Invested assets
+        </h2>
+        <!-- prettier-ignore -->
         <p class="mb-5 text-sm text-ink-3">Record what your investments are worth on a date. The dashboard compares the latest record with 25 times your yearly expenses (the 4% rule).</p>
         <form class="grid gap-5" on:submit|preventDefault={saveSnapshot}>
           <div class="grid gap-5 sm:grid-cols-2">
             <div>
-              <label for="snapshot-amount" class="mb-1.5 block text-sm text-ink-2">Amount (IDR)</label>
-              <input id="snapshot-amount" type="number" inputmode="numeric" min="0" step="1" required bind:value={snapshot.amount} placeholder="0" class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3" />
+              <label
+                for="snapshot-amount"
+                class="mb-1.5 block text-sm text-ink-2">Amount (IDR)</label
+              >
+              <input
+                id="snapshot-amount"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                step="1"
+                required
+                bind:value={snapshot.amount}
+                placeholder="0"
+                class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+              />
             </div>
             <div>
-              <label for="snapshot-date" class="mb-1.5 block text-sm text-ink-2">As of</label>
-              <input id="snapshot-date" type="date" required bind:value={snapshot.as_of} class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground" />
+              <label for="snapshot-date" class="mb-1.5 block text-sm text-ink-2"
+                >As of</label
+              >
+              <input
+                id="snapshot-date"
+                type="date"
+                required
+                bind:value={snapshot.as_of}
+                class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+              />
             </div>
           </div>
           <div>
-            <button type="submit" disabled={snapshotSaving} class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]">
+            <button
+              type="submit"
+              disabled={snapshotSaving}
+              class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
+            >
               {snapshotSaving ? "Saving" : "Save snapshot"}
             </button>
           </div>
@@ -495,11 +591,19 @@
         {:else}
           <ul class="mt-6">
             {#each snapshots as item (item.id)}
-              <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-3">
+              <li
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-3"
+              >
                 <!-- Wraps the amount under the date when both do not fit (Fold cover screens) -->
-                <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <span class="text-[15px] whitespace-nowrap">{formatSnapshotDate(item.as_of)}</span>
-                  <span class="amt text-[15px] whitespace-nowrap">{formatCurrency(item.amount)}</span>
+                <div
+                  class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                >
+                  <span class="text-[15px] whitespace-nowrap"
+                    >{formatSnapshotDate(item.as_of)}</span
+                  >
+                  <span class="amt text-[15px] whitespace-nowrap"
+                    >{formatCurrency(item.amount)}</span
+                  >
                 </div>
                 <button
                   type="button"
@@ -515,7 +619,10 @@
       </section>
 
       <!-- Account -->
-      <section aria-labelledby="h-account" class="border-t border-border pt-5 md:col-span-2">
+      <section
+        aria-labelledby="h-account"
+        class="border-t border-border pt-5 md:col-span-2"
+      >
         <h2 id="h-account" class="pb-4 text-[15px] font-semibold">Account</h2>
         <dl class="grid gap-4 md:grid-cols-2">
           <div>
