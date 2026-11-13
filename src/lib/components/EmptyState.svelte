@@ -7,7 +7,9 @@
 
 <section class="border-t border-border py-12">
   <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
-  <p class="mt-2 max-w-md text-[15px] leading-relaxed text-ink-2">{description}</p>
+  <p class="mt-2 max-w-md text-[15px] leading-relaxed text-ink-2">
+    {description}
+  </p>
   <button
     type="button"
     on:click={onAction}
