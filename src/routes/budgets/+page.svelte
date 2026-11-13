@@ -9,7 +9,13 @@
 
   let user: { id: string } | null = null;
   let categories: Array<{ id: string; name: string; type: string }> = [];
-  let budgets: Array<{ id: string; category_id: string; monthly_limit: number; alert_threshold: number; categories: { name: string } }> = [];
+  let budgets: Array<{
+    id: string;
+    category_id: string;
+    monthly_limit: number;
+    alert_threshold: number;
+    categories: { name: string };
+  }> = [];
   let loading = true;
   let saving = false;
   let showDeleteConfirm = false;
@@ -18,7 +24,7 @@
   let newBudget = {
     category_id: "",
     monthly_limit: "",
-    alert_threshold: 80
+    alert_threshold: 80,
   };
 
   onMount(() => {
@@ -31,7 +37,10 @@
         return;
       }
 
-      const cached = readPageCache<{ categories: typeof categories; budgets: typeof budgets }>(`budgets:${user.id}`);
+      const cached = readPageCache<{
+        categories: typeof categories;
+        budgets: typeof budgets;
+      }>(`budgets:${user.id}`);
       if (cached) {
         categories = [...cached.categories];
         budgets = [...cached.budgets];
@@ -66,7 +75,10 @@
 
     if (budgetsData) budgets = budgetsData;
 
-    writePageCache(`budgets:${user.id}`, { categories: [...categories], budgets: [...budgets] });
+    writePageCache(`budgets:${user.id}`, {
+      categories: [...categories],
+      budgets: [...budgets],
+    });
   }
 
   async function saveBudget() {
@@ -78,7 +90,7 @@
         user_id: user.id,
         category_id: newBudget.category_id,
         monthly_limit: parseInt(newBudget.monthly_limit),
-        alert_threshold: newBudget.alert_threshold
+        alert_threshold: newBudget.alert_threshold,
       });
 
       if (error) {
@@ -101,16 +113,19 @@
 
   async function confirmDelete() {
     if (!budgetToDelete) return;
-    
-    const { error } = await supabase.from("budgets").delete().eq("id", budgetToDelete);
-    
+
+    const { error } = await supabase
+      .from("budgets")
+      .delete()
+      .eq("id", budgetToDelete);
+
     if (error) {
       toast.error("Failed to delete budget");
     } else {
       toast.success("Budget deleted");
       await loadData();
     }
-    
+
     budgetToDelete = null;
   }
 
@@ -129,6 +144,7 @@
 <div class="mx-auto max-w-[1040px] space-y-10">
   <header class="space-y-1">
     <h1 class="text-xl font-semibold tracking-tight">Budgets</h1>
+    <!-- prettier-ignore -->
     <p class="text-sm text-ink-2">One monthly limit per expense category. You are alerted at the percentage you set.</p>
   </header>
 
@@ -137,14 +153,22 @@
   {:else}
     <!-- Add a budget -->
     <section aria-labelledby="h-new" class="border-t border-border pt-5">
-      <h2 id="h-new" class="pb-4 text-[15px] font-semibold">Set a category budget</h2>
+      <h2 id="h-new" class="pb-4 text-[15px] font-semibold">
+        Set a category budget
+      </h2>
       <form
         class="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto] md:items-end"
         on:submit|preventDefault={saveBudget}
       >
         <div class="min-w-0">
-          <label for="budget-category" class="mb-1.5 block text-xs text-ink-2">Category</label>
-          <select id="budget-category" bind:value={newBudget.category_id} class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground">
+          <label for="budget-category" class="mb-1.5 block text-xs text-ink-2"
+            >Category</label
+          >
+          <select
+            id="budget-category"
+            bind:value={newBudget.category_id}
+            class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+          >
             <option value="">Select a category</option>
             {#each categories as category (category.id)}
               <option value={category.id}>{category.name}</option>
@@ -153,7 +177,9 @@
         </div>
 
         <div class="min-w-0">
-          <label for="budget-limit" class="mb-1.5 block text-xs text-ink-2">Monthly limit (IDR)</label>
+          <label for="budget-limit" class="mb-1.5 block text-xs text-ink-2"
+            >Monthly limit (IDR)</label
+          >
           <input
             id="budget-limit"
             type="number"
@@ -166,7 +192,9 @@
         </div>
 
         <div class="min-w-0">
-          <label for="budget-threshold" class="mb-1.5 block text-xs text-ink-2">Alert at (%)</label>
+          <label for="budget-threshold" class="mb-1.5 block text-xs text-ink-2"
+            >Alert at (%)</label
+          >
           <input
             id="budget-threshold"
             type="number"
@@ -180,7 +208,9 @@
 
         <button
           type="submit"
-          disabled={saving || !newBudget.category_id || !newBudget.monthly_limit}
+          disabled={saving ||
+            !newBudget.category_id ||
+            !newBudget.monthly_limit}
           class="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
         >
           {saving ? "Saving" : "Add budget"}
@@ -191,16 +221,22 @@
     <!-- Existing budgets -->
     <section aria-labelledby="h-current" class="border-t border-border pt-5">
       <div class="flex items-baseline justify-between pb-2">
-        <h2 id="h-current" class="text-[15px] font-semibold">Current budgets</h2>
+        <h2 id="h-current" class="text-[15px] font-semibold">
+          Current budgets
+        </h2>
         <p class="font-mono text-xs text-ink-3">{budgets.length}</p>
       </div>
 
       {#if budgets.length === 0}
-        <p class="py-10 text-center text-sm text-ink-2">No budgets yet. Add one above to start tracking a category.</p>
+        <p class="py-10 text-center text-sm text-ink-2">
+          No budgets yet. Add one above to start tracking a category.
+        </p>
       {:else}
         <ul>
           {#each budgets as budget (budget.id)}
-            <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-4">
+            <li
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-4"
+            >
               <div class="min-w-0">
                 <p class="truncate text-[15px]">{budget.categories.name}</p>
                 <p class="mt-0.5 font-mono text-xs text-ink-3">
