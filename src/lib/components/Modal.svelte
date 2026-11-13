@@ -34,18 +34,24 @@
   >
     <div
       use:clickOutside={handleClose}
-      class="flex max-h-[90dvh] w-full {sizes[size]} flex-col overflow-hidden rounded-t-2xl border border-border bg-background sm:rounded-2xl"
+      class="flex max-h-[90dvh] w-full {sizes[
+        size
+      ]} flex-col overflow-hidden rounded-t-2xl border border-border bg-background sm:rounded-2xl"
     >
       {#if title}
         <div class="px-5 pt-5 sm:px-6 sm:pt-6">
-          <h2 id="modal-title" class="text-lg font-semibold tracking-tight">{title}</h2>
+          <h2 id="modal-title" class="text-lg font-semibold tracking-tight">
+            {title}
+          </h2>
           {#if description}
             <p class="mt-1 text-sm text-ink-2">{description}</p>
           {/if}
         </div>
       {/if}
 
-      <div class="flex-1 overflow-y-auto px-5 py-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pb-6">
+      <div
+        class="flex-1 overflow-y-auto px-5 py-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pb-6"
+      >
         <slot />
       </div>
 
