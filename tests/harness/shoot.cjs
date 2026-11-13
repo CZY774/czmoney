@@ -1,14 +1,14 @@
 // Responsive check for czmoney with mocked Supabase and API responses.
 // Usage: node shoot.cjs <outDir> [widths,comma] [pages,comma]
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/czy/tamara/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const fs = require("fs");
 const path = require("path");
 
-const BASE = "http://localhost:5173";
+const BASE = process.env.BASE_URL || "http://localhost:5173";
 const SUPA = "https://vtrbewfceeihzhmuwxeh.supabase.co";
 const STORAGE_KEY = "sb-vtrbewfceeihzhmuwxeh-auth-token";
-const EXE =
-  process.env.CHROME_EXE || "/home/czy/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell";
+// Only passed to launch() when CHROME_EXE is set; otherwise playwright-core uses its own headless shell.
+const EXE = process.env.CHROME_EXE || undefined;
 
 const outDir = process.argv[2];
 const DEVICES = {
