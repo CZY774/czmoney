@@ -45,7 +45,9 @@
 
     {#if message}
       <details class="mt-5 text-sm text-ink-3">
-        <summary class="cursor-pointer hover:text-foreground">Technical details</summary>
+        <summary class="cursor-pointer hover:text-foreground"
+          >Technical details</summary
+        >
         <code class="mt-2 block break-all font-mono text-xs">{message}</code>
       </details>
     {/if}
@@ -66,7 +68,10 @@
     </div>
 
     {#if status === 401}
-      <a href={resolve("/auth/login")} class="mt-6 inline-block text-sm text-blue-text hover:underline">
+      <a
+        href={resolve("/auth/login")}
+        class="mt-6 inline-block text-sm text-blue-text hover:underline"
+      >
         Sign in
       </a>
     {/if}
