@@ -82,10 +82,11 @@ tests/
 
 ## Database Setup for the Dashboard
 
-Two dashboard lines need database objects outside the base schema. The SQL that creates them is kept outside this repository (`scripts/` is gitignored), so create them in the Supabase SQL editor:
+The app needs three database objects outside the base schema. The SQL that creates them is kept outside this repository (`scripts/` is gitignored), so create them in the Supabase SQL editor:
 
 - `public.expense_total(p_from date, p_to date) returns numeric`: the sum of the signed-in user's expenses between two dates, inclusive. Declare it `security invoker`, so row level security on `transactions` still applies, and grant execute to `authenticated`. "Expense this year" and the 4% rule line call it.
 - `investment_snapshots`: `user_id` (default `auth.uid()`), `as_of` date, `amount` numeric of at least 0, unique on `(user_id, as_of)`, with row level security and select, insert, update and delete policies limited to the row's owner. Settings saves snapshots into it, and the 4% rule line reads the latest one.
+- `categories.archived`: boolean, not null, default `false`. The add form hides archived categories, and editing a transaction keeps its archived category selectable. The column is optional: without it every category shows.
 
 Until they exist, the dashboard hides those lines and the rest of the page works.
 

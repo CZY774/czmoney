@@ -64,7 +64,11 @@
     };
   });
 
-  $: filteredCategories = categories.filter((cat) => cat.type === form.type);
+  // Archived categories stay hidden, except the one the edited transaction uses
+  $: filteredCategories = categories.filter(
+    (cat) =>
+      cat.type === form.type && (!cat.archived || cat.id === form.category_id),
+  );
 
   // Watch for transaction changes (editing mode)
   $: if (transaction && transaction !== null) {

@@ -15,6 +15,8 @@ export interface Category {
   name: string;
   type: "income" | "expense";
   color?: string;
+  // Hidden from the add form; old transactions keep it
+  archived?: boolean;
   created_at: string;
 }
 

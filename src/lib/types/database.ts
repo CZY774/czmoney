@@ -41,6 +41,7 @@ export type Database = {
           name: string;
           type: "income" | "expense";
           color: string | null;
+          archived: boolean;
           created_at: string;
         };
         Insert: {
@@ -49,6 +50,7 @@ export type Database = {
           name: string;
           type: "income" | "expense";
           color?: string | null;
+          archived?: boolean;
           created_at?: string;
         };
         Update: {
@@ -57,6 +59,7 @@ export type Database = {
           name?: string;
           type?: "income" | "expense";
           color?: string | null;
+          archived?: boolean;
           created_at?: string;
         };
         Relationships: [];
