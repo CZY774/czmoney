@@ -106,7 +106,7 @@ async function runScenario(browser, title, rows, trendNames, expect) {
     // Before yearTrend loads, the 6 named categories are the only ranking, so all 6 take slots.
     // After it loads, the 12-month ranking decides which named categories get slots, so only No Category is checked.
     if (phase.indexOf("b") === 0) return r;
-    const named = legend.filter((i) => i.label !== NO_CAT && i.label !== "Lainnya");
+    const named = legend.filter((i) => i.label !== NO_CAT && i.label !== "Other");
     const bad = named.filter((i) => paletteIndex(i.color) < 0);
     return { ok: bad.length === 0, why: bad.length ? "named without palette: " + bad.map((i) => i.label).join(",") : "" };
   };

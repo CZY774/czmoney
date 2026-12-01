@@ -12,12 +12,5 @@ export const CHART_PALETTE = [
 ] as const;
 
 export const CHART_OTHER_COLOR = "#737883";
-export const CHART_OTHER_LABEL = "Lainnya";
-// Categories with these names never take a palette slot and fold into the
-// merged bucket: "Other" is what new accounts are seeded with, "Lainnya" is
-// the same category after it is renamed.
-export const CHART_OTHER_NAMES: readonly string[] = [
-  "Other",
-  CHART_OTHER_LABEL,
-];
+export const CHART_OTHER_LABEL = "Other";
 export const CHART_TOP_N = CHART_PALETTE.length;

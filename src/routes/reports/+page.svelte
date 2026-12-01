@@ -11,7 +11,6 @@
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
   import {
     CHART_OTHER_LABEL,
-    CHART_OTHER_NAMES,
     CHART_PALETTE,
     CHART_TOP_N,
   } from "$lib/config/chartPalette";
@@ -62,16 +61,16 @@
 
   // Category names ranked by the last 12 months of expense, so colors stay put
   // when the period toggles, and a category that was large in another month
-  // keeps its own color instead of hiding in "Lainnya".
+  // keeps its own color instead of hiding in "Other".
   $: yearRanking = yearTrend ? rankByTrendTotals(yearTrend) : [];
 
   // One color per category for both charts. Top N get palette slots in rank order:
   // the 12-month ranking first, then this month's named categories it lacks, then
   // the trends period as a last resort. "No Category" (uncategorized, never in the
   // trends data) always comes after every named category, so it only gets a slot
-  // when one is still free; otherwise it folds into "Lainnya".
-  // A category named "Other" (seeded by default) or "Lainnya" never takes a
-  // slot; it folds into the merged bucket so the two never share a name.
+  // when one is still free; otherwise it folds into "Other".
+  // A category literally named "Other" (seeded by default) never takes a slot;
+  // it folds into the merged "Other" bucket so the two never share a name.
   $: namedRanking = [
     ...new Set([
       ...yearRanking,
@@ -79,7 +78,7 @@
       ...(trendData ? rankByTrendTotals(trendData) : []),
     ]),
   ].filter(
-    (name) => !CHART_OTHER_NAMES.includes(name) && name !== UNCATEGORIZED_LABEL,
+    (name) => name !== CHART_OTHER_LABEL && name !== UNCATEGORIZED_LABEL,
   );
   $: rankedNames = categoryData.some((c) => c.name === UNCATEGORIZED_LABEL)
     ? [...namedRanking, UNCATEGORIZED_LABEL]

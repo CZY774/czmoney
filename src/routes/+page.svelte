@@ -9,11 +9,7 @@
   import EmptyState from "$lib/components/EmptyState.svelte";
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
   import { get, set } from "idb-keyval";
-  import {
-    CHART_OTHER_LABEL,
-    CHART_OTHER_NAMES,
-    CHART_TOP_N,
-  } from "$lib/config/chartPalette";
+  import { CHART_OTHER_LABEL, CHART_TOP_N } from "$lib/config/chartPalette";
   import { localDateString } from "$lib/utils/localDate";
   import { requestAddTransaction } from "$lib/stores/addTransaction";
 
@@ -112,12 +108,10 @@
     return days;
   }, []);
 
-  // Top categories, the rest folded into "Lainnya". Same count as Reports, and a
-  // category named "Other" or "Lainnya" folds in too. Bars are scaled to the largest.
+  // Top categories, the rest folded into "Other". Same count as Reports, and a
+  // category literally named "Other" folds in too. Bars are scaled to the largest.
   $: rankedCategories = (() => {
-    const named = categoryData.filter(
-      (c) => !CHART_OTHER_NAMES.includes(c.name),
-    );
+    const named = categoryData.filter((c) => c.name !== CHART_OTHER_LABEL);
     const top = named.slice(0, CHART_TOP_N);
     const rest = categoryData.filter((c) => !top.includes(c));
     const items = rest.length
@@ -129,7 +123,7 @@
           },
         ]
       : top;
-    // "Lainnya" can outweigh the top category, so scale to the largest of all bars
+    // "Other" can outweigh the top category, so scale to the largest of all bars
     const max = Math.max(...items.map((c) => c.amount)) || 1;
     const total = categoryData.reduce((s, c) => s + c.amount, 0) || 1;
     return items.map((c) => ({
