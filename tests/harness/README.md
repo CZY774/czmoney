@@ -39,6 +39,7 @@ Three environment variables override the defaults:
 | --- | --- | --- |
 | `shoot.cjs <outDir> [widths] [tags]` | Screenshot of each page at each width; horizontal overflow, clipped text and page errors. Tags are `in_` (signed in) or `out_` plus the path, e.g. `in_home,in_reports,out_auth_login` | every line `off=0 clip=0 err=0`. Two runs on unchanged code (2026-11-13) gave byte-identical files except the 16 `in_reports_*` screenshots, which differ between runs for a reason not yet looked into; leave them out when comparing runs with `cmp` |
 | `form.cjs <outDir>` | "+" opens the add form on four device sizes, Cancel closes it, it reopens on the same page | `closedAfterCancel true`, `reopenedOnSamePage true`, `errors []`. On a production build (2026-11-13, five fresh runs) the first click opened the form in 79 to 95ms, against 240ms on a freshly started dev server |
+| `edit.cjs` | Add a transaction, then Edit it: once with the POST answered at once, once with it answered after 3 seconds | Each case: one row, one PUT, the PUT carries the server id, no "Failed to save" toast, `ALL OK: true`. Before the fix both cases sent a `temp-` id and got a 404 |
 | `nav.cjs` | `__data.json` requests per tab click | 0 on all four tabs |
 | `period.cjs` | Trends requests and x-axis labels per period button on Reports | 1 request on load, 0 per click, 6, 3 and 12 labels |
 | `revisit.cjs` | Supabase and `/api` delayed 2000ms on a revisit; content 300ms after the click; a name typed into Settings survives the refresh | `ALL OK: true` |
@@ -69,8 +70,8 @@ would satisfy it. `flaky.cjs` keeps its own equivalent log (`window.__toastLog`)
 `form.cjs` starts with a copy of everything in `shoot.cjs` above its checks
 (browser setup, fixtures, mocks and the toast recorder), then adds the form
 check after the `// ---- form check` marker. `nav`, `order`, `period`, `revisit`,
-`active`, `info`, `logout`, `sync`, `categories`, `flaky`, `toast`, `welcome`
-and `colors` read
+`active`, `info`, `logout`, `sync`, `categories`, `flaky`, `toast`, `welcome`,
+`colors` and `edit` read
 `form.cjs`, keep everything above that marker, and `eval` it with their own
 check appended. The toast log helpers (`toastMark`, `toastLogged`,
 `toastLoggedCount`) live above the marker too.

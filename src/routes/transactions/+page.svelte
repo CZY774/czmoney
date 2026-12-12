@@ -415,28 +415,36 @@
       }
     }
 
-    // Listen for real data from API to replace temp ID
+    // Listen for the saved row from the API to replace the temp id. clearTransactionCache()
+    // sends the same event without a row just before, so events without one are skipped.
+    const stopListening = () => {
+      window.removeEventListener("transactionUpdated", handleUpdate);
+      clearTimeout(giveUp);
+      pendingOperations.delete(operationId);
+    };
     const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      const realData = customEvent.detail;
+      const realData = (e as CustomEvent).detail;
+      if (!realData?.id) return;
+      // Another save's row: leave it to that save's listener
+      if (
+        realData.txn_date !== txn.txn_date ||
+        realData.type !== txn.type ||
+        Number(realData.amount) !== Number(txn.amount)
+      )
+        return;
 
-      if (realData && operationId.startsWith("temp-")) {
-        // Replace temp transaction with real one
+      if (operationId.startsWith("temp-")) {
         transactions = transactions.map((t) =>
           t.id === operationId ? { ...t, ...realData, id: realData.id } : t,
         );
       }
-
-      pendingOperations.delete(operationId);
+      stopListening();
     };
 
-    window.addEventListener("transactionUpdated", handleUpdate, { once: true });
+    window.addEventListener("transactionUpdated", handleUpdate);
 
-    // Cleanup after timeout
-    setTimeout(() => {
-      window.removeEventListener("transactionUpdated", handleUpdate);
-      pendingOperations.delete(operationId);
-    }, 2000);
+    // The form stops waiting for the API after 15s; a save queued or rejected never sends a row
+    const giveUp = setTimeout(stopListening, 20000);
   }
 
   // The server rejected the save (or it never went out): undo the optimistic row
