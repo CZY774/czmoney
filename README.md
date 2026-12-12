@@ -26,6 +26,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Navigation: bottom tab bar with a centre add button below 768px, an icon rail from 768px, and a labelled sidebar from 1120px.
 - Transaction create, update, delete, filtering, search, and pagination.
 - Budget management by expense category.
+- Archived categories: hidden from the add form, while their transactions stay in the list, dashboard and Reports. The Transactions filter and the Budgets page still list them. There is no archive control in the app; set `categories.archived` in Supabase.
 - Smart insights endpoint for budget alerts, spending projection, and savings target checks.
 - AI monthly summary using Google Gemini, with cached summaries and stale-data indication.
 - Reports page with CSV and PDF export.
@@ -80,15 +81,15 @@ tests/
   harness/             Hand-run Playwright checks against the dev server, with Supabase and /api mocked
 ```
 
-## Database Setup for the Dashboard
+## Additional Database Setup
 
-The app needs three database objects outside the base schema. The SQL that creates them is kept outside this repository (`scripts/` is gitignored), so create them in the Supabase SQL editor:
+Three database objects sit outside the base schema, and the app runs without them. The SQL that creates them is kept outside this repository (`scripts/` is gitignored), so create them in the Supabase SQL editor:
 
 - `public.expense_total(p_from date, p_to date) returns numeric`: the sum of the signed-in user's expenses between two dates, inclusive. Declare it `security invoker`, so row level security on `transactions` still applies, and grant execute to `authenticated`. "Expense this year" and the 4% rule line call it.
 - `investment_snapshots`: `user_id` (default `auth.uid()`), `as_of` date, `amount` numeric of at least 0, unique on `(user_id, as_of)`, with row level security and select, insert, update and delete policies limited to the row's owner. Settings saves snapshots into it, and the 4% rule line reads the latest one.
 - `categories.archived`: boolean, not null, default `false`. The add form hides archived categories, and editing a transaction keeps its archived category selectable. The column is optional: without it every category shows.
 
-Until they exist, the dashboard hides those lines and the rest of the page works.
+Without `expense_total` or `investment_snapshots`, the dashboard hides the lines that depend on them and the rest of the page works.
 
 ## Environment Variables
 
