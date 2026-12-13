@@ -23,11 +23,6 @@ async function handleRequest(request: Request, url: URL) {
       throw new AppError("AI service temporarily unavailable", 503);
     }
 
-    const { success } = await checkAIRateLimit(user!.id);
-    if (!success) {
-      throw new AppError("Rate limit exceeded. Try again later.", 429);
-    }
-
     const supabase = getSupabaseClient();
     const genAI = new GoogleGenAI({ apiKey: geminiKey });
 
@@ -99,6 +94,12 @@ async function handleRequest(request: Request, url: URL) {
         is_stale: false,
         transaction_count: 0,
       });
+    }
+
+    // Counted only when Gemini is called; reading a saved summary is free
+    const { success } = await checkAIRateLimit(user!.id);
+    if (!success) {
+      throw new AppError("Rate limit exceeded. Try again later.", 429);
     }
 
     const response = await genAI.models.generateContent({
