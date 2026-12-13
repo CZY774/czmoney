@@ -325,9 +325,8 @@
         throw new Error(error.error || `HTTP ${response.status}`);
       }
 
-      // Success - clear cache and notify
+      // Success. clearTransactionCache() also fires transactionUpdated
       await clearTransactionCache();
-      window.dispatchEvent(new CustomEvent("transactionUpdated"));
       toast.success("Transaction deleted");
     } catch (error) {
       // Rollback on any error
