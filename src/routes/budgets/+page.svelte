@@ -8,7 +8,12 @@
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
 
   let user: { id: string } | null = null;
-  let categories: Array<{ id: string; name: string; type: string }> = [];
+  let categories: Array<{
+    id: string;
+    name: string;
+    type: string;
+    archived?: boolean;
+  }> = [];
   let budgets: Array<{
     id: string;
     category_id: string;
@@ -170,7 +175,7 @@
             class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
           >
             <option value="">Select a category</option>
-            {#each categories as category (category.id)}
+            {#each categories.filter((c) => !c.archived) as category (category.id)}
               <option value={category.id}>{category.name}</option>
             {/each}
           </select>

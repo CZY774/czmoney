@@ -26,7 +26,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Navigation: bottom tab bar with a centre add button below 768px, an icon rail from 768px, and a labelled sidebar from 1120px.
 - Transaction create, update, delete, filtering, search, and pagination.
 - Budget management by expense category.
-- Archived categories: hidden from the add form, while their transactions stay in the list, dashboard and Reports. The Transactions filter and the Budgets page still list them. There is no archive control in the app; set `categories.archived` in Supabase.
+- Archived categories: hidden from the add form, while their transactions stay in the list, dashboard and Reports. The Transactions filter still lists them. The Budgets category picker leaves them out, and budgets already set on them stay. There is no archive control in the app; set `categories.archived` in Supabase.
 - Smart insights endpoint for budget alerts, spending projection, and savings target checks.
 - AI monthly summary using Google Gemini, with cached summaries and stale-data indication.
 - Reports page with CSV and PDF export.
