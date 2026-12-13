@@ -93,6 +93,11 @@
   border-color: var(--color-border);
 }
 
+/* The app is dark only: native controls (date picker icon, selects, scrollbars) draw in their dark style */
+:root {
+  color-scheme: dark;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
