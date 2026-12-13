@@ -91,12 +91,16 @@
 
     saving = true;
     try {
-      const { error } = await supabase.from("budgets").upsert({
-        user_id: user.id,
-        category_id: newBudget.category_id,
-        monthly_limit: parseInt(newBudget.monthly_limit),
-        alert_threshold: newBudget.alert_threshold,
-      });
+      // budgets is unique on (user_id, category_id), so saving a category that has a budget updates it
+      const { error } = await supabase.from("budgets").upsert(
+        {
+          user_id: user.id,
+          category_id: newBudget.category_id,
+          monthly_limit: parseInt(newBudget.monthly_limit),
+          alert_threshold: newBudget.alert_threshold,
+        },
+        { onConflict: "user_id,category_id" },
+      );
 
       if (error) {
         toast.error("Failed to save budget");
