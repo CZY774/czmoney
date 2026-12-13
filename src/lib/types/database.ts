@@ -131,6 +131,7 @@ export type Database = {
           month: string;
           summary: string;
           transaction_count: number;
+          data_hash: string | null;
           generated_at: string;
         };
         Insert: {
@@ -139,6 +140,7 @@ export type Database = {
           month: string;
           summary: string;
           transaction_count: number;
+          data_hash?: string | null;
           generated_at?: string;
         };
         Update: {
@@ -147,6 +149,7 @@ export type Database = {
           month?: string;
           summary?: string;
           transaction_count?: number;
+          data_hash?: string | null;
           generated_at?: string;
         };
         Relationships: [];

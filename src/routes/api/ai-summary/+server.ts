@@ -5,6 +5,13 @@ import { validateAndSanitize, aiSummarySchema } from "$lib/security/sanitize";
 import { authenticate, getSupabaseClient } from "$lib/middleware/auth";
 import { handleError, AppError, logError } from "$lib/services/errorHandler";
 import { monthEndDateString } from "$lib/utils/localDate";
+import {
+  AI_SUMMARY_SYSTEM_PROMPT,
+  buildSummaryData,
+  dataHash,
+  monthKeys,
+  type SummaryTxn,
+} from "$lib/server/aiSummaryData";
 
 async function handleRequest(request: Request, url: URL) {
   try {
@@ -40,8 +47,29 @@ async function handleRequest(request: Request, url: URL) {
     }
 
     validateAndSanitize(aiSummarySchema, { month });
-    const [monthYear, monthNumber] = month.split("-").map(Number);
     if (lookback < 1 || lookback > 12) lookback = 3;
+
+    const keys = monthKeys(month, lookback);
+    const results = await Promise.all(
+      keys.map((key) => {
+        const [y, m] = key.split("-").map(Number);
+        return supabase
+          .from("transactions")
+          .select("id, txn_date, type, amount, description, categories(name)")
+          .eq("user_id", user!.id)
+          .gte("txn_date", `${key}-01`)
+          .lte("txn_date", monthEndDateString(y, m));
+      }),
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw failed.error;
+    const txns = results.flatMap(
+      (r) => r.data ?? [],
+    ) as unknown as SummaryTxn[];
+    const hash = dataHash(txns);
+    const currentCount = txns.filter((t) =>
+      t.txn_date.startsWith(month),
+    ).length;
 
     if (!forceRefresh) {
       const { data: cached } = await supabase
@@ -52,241 +80,58 @@ async function handleRequest(request: Request, url: URL) {
         .maybeSingle();
 
       if (cached) {
-        const { count } = await supabase
-          .from("transactions")
-          .select("*", { count: "exact", head: true })
-          .eq("user_id", user!.id)
-          .gte("txn_date", `${month}-01`)
-          .lte("txn_date", monthEndDateString(monthYear, monthNumber));
-
+        // Rows saved before data_hash existed have null, so they show as stale.
         return json({
           summary: cached.summary,
           generated_at: cached.generated_at,
-          is_stale: cached.transaction_count !== count,
-          transaction_count: count,
+          is_stale: cached.data_hash !== hash,
+          transaction_count: currentCount,
           cached_count: cached.transaction_count,
         });
       }
     }
 
-    const historicalData = [];
-    for (let i = 0; i < lookback; i++) {
-      // Local date parts. new Date("YYYY-MM-01") is UTC midnight, and
-      // toISOString() on a local date shifts it by the UTC offset.
-      const targetDate = new Date(monthYear, monthNumber - 1 - i, 1);
-
-      const targetYear = targetDate.getFullYear();
-      const targetMonth = String(targetDate.getMonth() + 1).padStart(2, "0");
-      const targetStartDate = `${targetYear}-${targetMonth}-01`;
-      const targetEndDate = monthEndDateString(
-        targetYear,
-        targetDate.getMonth() + 1,
-      );
-
-      const { data: monthTransactions } = await supabase
-        .from("transactions")
-        .select("*, categories(name)")
-        .eq("user_id", user!.id)
-        .gte("txn_date", targetStartDate)
-        .lte("txn_date", targetEndDate);
-
-      if (monthTransactions && monthTransactions.length > 0) {
-        const monthIncome = monthTransactions
-          .filter((t) => t.type === "income")
-          .reduce((sum, t) => sum + t.amount, 0);
-
-        const monthExpense = monthTransactions
-          .filter((t) => t.type === "expense")
-          .reduce((sum, t) => sum + t.amount, 0);
-
-        const categoryTotals: Record<string, number> = {};
-        monthTransactions
-          .filter((t) => t.type === "expense")
-          .forEach((t) => {
-            const categoryName =
-              (t.categories as unknown as { name: string } | null)?.name ||
-              "No Category";
-            categoryTotals[categoryName] =
-              (categoryTotals[categoryName] || 0) + t.amount;
-          });
-
-        // Extract notable expense patterns (top 5 largest with descriptions)
-        const notableExpenses = monthTransactions
-          .filter((t) => t.type === "expense")
-          .sort((a, b) => b.amount - a.amount)
-          .slice(0, 5)
-          .map((t) => ({
-            amount: t.amount,
-            category: (t.categories as unknown as { name: string } | null)
-              ?.name,
-            description: t.description || "No description",
-            context:
-              t.description?.toLowerCase().includes("lebaran") ||
-              t.description?.toLowerCase().includes("holiday") ||
-              t.description?.toLowerCase().includes("gift") ||
-              t.description?.toLowerCase().includes("emergency") ||
-              t.description?.toLowerCase().includes("repair") ||
-              t.description?.toLowerCase().includes("medical")
-                ? "seasonal/one-time"
-                : "regular",
-          }));
-
-        historicalData.push({
-          month: `${targetYear}-${targetMonth}`,
-          income: monthIncome,
-          expense: monthExpense,
-          balance: monthIncome - monthExpense,
-          categories: categoryTotals,
-          transactionCount: monthTransactions.length,
-          notableExpenses,
-        });
-      }
-    }
-
-    if (historicalData.length === 0) {
+    const summaryData = buildSummaryData(month, lookback, txns);
+    if (!summaryData) {
       return json({
-        summary:
-          "No transaction history found. Start tracking your expenses to get personalized insights!",
+        summary: "No transactions this month yet. Add some to get a summary.",
         generated_at: new Date().toISOString(),
         is_stale: false,
         transaction_count: 0,
       });
     }
 
-    const currentMonthData = historicalData[0];
-    const avgExpense =
-      historicalData.reduce((sum, m) => sum + m.expense, 0) /
-      historicalData.length;
-    const avgIncome =
-      historicalData.reduce((sum, m) => sum + m.income, 0) /
-      historicalData.length;
-
-    const expenseChange =
-      historicalData.length > 1
-        ? (
-            ((currentMonthData.expense - historicalData[1].expense) /
-              historicalData[1].expense) *
-            100
-          ).toFixed(1)
-        : "0";
-
-    const incomeChange =
-      historicalData.length > 1
-        ? (
-            ((currentMonthData.income - historicalData[1].income) /
-              historicalData[1].income) *
-            100
-          ).toFixed(1)
-        : "0";
-
-    const allCategories: Record<string, number[]> = {};
-    historicalData.forEach((monthData) => {
-      Object.entries(monthData.categories).forEach(([cat, amount]) => {
-        if (!allCategories[cat]) allCategories[cat] = [];
-        allCategories[cat].push(amount as number);
-      });
-    });
-
-    const categoryInsights = Object.entries(allCategories)
-      .map(([cat, amounts]) => ({
-        name: cat,
-        currentAmount: amounts[0] || 0,
-        avgAmount: amounts.reduce((sum, amt) => sum + amt, 0) / amounts.length,
-        trend:
-          amounts.length > 1
-            ? (((amounts[0] - amounts[1]) / amounts[1]) * 100).toFixed(1)
-            : "0",
-      }))
-      .sort((a, b) => b.currentAmount - a.currentAmount)
-      .slice(0, 5);
-
-    const summaryData = {
-      current_month: month,
-      lookback_months: lookback,
-      current_data: {
-        income: currentMonthData.income,
-        expense: currentMonthData.expense,
-        balance: currentMonthData.balance,
-        transaction_count: currentMonthData.transactionCount,
-      },
-      trends: {
-        expense_change_pct: parseFloat(expenseChange),
-        income_change_pct: parseFloat(incomeChange),
-        vs_average_expense: (
-          ((currentMonthData.expense - avgExpense) / avgExpense) *
-          100
-        ).toFixed(1),
-        vs_average_income: (
-          ((currentMonthData.income - avgIncome) / avgIncome) *
-          100
-        ).toFixed(1),
-      },
-      category_insights: categoryInsights,
-      historical_summary: {
-        avg_monthly_expense: Math.round(avgExpense),
-        avg_monthly_income: Math.round(avgIncome),
-        months_analyzed: historicalData.length,
-        previous_month_income:
-          historicalData.length > 1 ? historicalData[1].income : 0,
-        income_timing_pattern: {
-          current_month_income: currentMonthData.income,
-          previous_month_income:
-            historicalData.length > 1 ? historicalData[1].income : 0,
-          has_early_payment: historicalData
-            .slice(0, 2)
-            .flatMap((m) => m.notableExpenses || [])
-            .some((e) => e.context === "seasonal/one-time"),
-        },
-        notable_spending: historicalData.map((m) => ({
-          month: m.month,
-          top_expenses: m.notableExpenses,
-        })),
-      },
-    };
-
-    const prompt = `You're a chill Gen Z finance advisor. Analyze this ${lookback}-month financial data and give real talk insights. Be specific about trends and drop ONE solid recommendation.
-
-IMPORTANT CONTEXT:
-- Check notable_spending for top 5 expenses per month with descriptions
-- Items marked "seasonal/one-time" (holiday, gift, emergency, repair, medical) = normal spikes
-- Items marked "regular" = recurring spending, watch for patterns
-- If you see specific items (e.g., "tiket bis", "starbucks", "mall"), mention them in your advice
-- All numbers are pre-calculated, focus on analyzing spending behavior
-
-DATA:
-${JSON.stringify(summaryData)}
-
-ANALYSIS FOCUS:
-1. Income vs expense balance: Is it healthy?
-2. Top expenses: Any recurring unnecessary spending? (check descriptions)
-3. One specific actionable tip based on actual items/services they bought
-
-RESPONSE FORMAT:
-- Plain text only, NO markdown (no **, __, *, etc.)
-- Casual Gen Z English, max 80 words
-- If big spike is seasonal, say it's chill. If it's regular unnecessary spending, call it out with specific examples`;
-
     const response = await genAI.models.generateContent({
       model: "gemini-2.5-flash",
-      contents: prompt,
+      contents: `DATA:\n${JSON.stringify(summaryData, null, 2)}`,
+      config: {
+        systemInstruction: AI_SUMMARY_SYSTEM_PROMPT,
+        // The numbers are computed above, so the model only writes; thinking adds latency and free-tier tokens
+        thinkingConfig: { thinkingBudget: 0 },
+      },
     });
-
     const aiSummary =
-      response.text || "Unable to generate insights at this time.";
+      (response.text ?? "")
+        .replace(/\*\*|__|`/g, "")
+        .replace(/\s*\u2014\s*/g, ", ")
+        .trim() || "Unable to generate insights at this time.";
 
-    await supabase.from("ai_summaries").upsert({
+    const generatedAt = new Date().toISOString();
+    const { error: saveError } = await supabase.from("ai_summaries").upsert({
       user_id: user!.id,
-      month: month,
+      month,
       summary: aiSummary,
-      transaction_count: currentMonthData.transactionCount,
-      generated_at: new Date().toISOString(),
+      transaction_count: currentCount,
+      data_hash: hash,
+      generated_at: generatedAt,
     });
+    if (saveError) logError(saveError, "AI Summary save");
 
     return json({
       summary: aiSummary,
-      generated_at: new Date().toISOString(),
+      generated_at: generatedAt,
       is_stale: false,
-      transaction_count: currentMonthData.transactionCount,
+      transaction_count: currentCount,
     });
   } catch (error) {
     logError(error, "AI Summary");
