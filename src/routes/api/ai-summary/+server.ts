@@ -117,14 +117,18 @@ async function handleRequest(request: Request, url: URL) {
         .trim() || "Unable to generate insights at this time.";
 
     const generatedAt = new Date().toISOString();
-    const { error: saveError } = await supabase.from("ai_summaries").upsert({
-      user_id: user!.id,
-      month,
-      summary: aiSummary,
-      transaction_count: currentCount,
-      data_hash: hash,
-      generated_at: generatedAt,
-    });
+    // The table is unique on (user_id, month); without onConflict a refresh collides with the saved row and is not stored
+    const { error: saveError } = await supabase.from("ai_summaries").upsert(
+      {
+        user_id: user!.id,
+        month,
+        summary: aiSummary,
+        transaction_count: currentCount,
+        data_hash: hash,
+        generated_at: generatedAt,
+      },
+      { onConflict: "user_id,month" },
+    );
     if (saveError) logError(saveError, "AI Summary save");
 
     return json({
