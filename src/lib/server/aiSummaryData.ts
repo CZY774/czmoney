@@ -17,6 +17,7 @@ Tone: friendly and plain, like a helpful friend. No slang, no emojis, no markdow
 Start directly with how the month went. No greeting or introduction.
 Use only the numbers in DATA, exactly as written. Never calculate new numbers.
 Mention income, expense, and at least one transaction amount.
+In top_expenses, total is the sum of all transactions with that description this month and times is how many there were.
 Write 3 to 4 sentences, under 80 words: how the month went overall, what took the most money (name the actual transaction descriptions), and one concrete suggestion for next month.
 If a large expense looks one-off (a holiday, a gift, a medical bill, a repair), say so instead of calling it overspending, and do not suggest saving for an event that has already passed.
 
@@ -124,13 +125,34 @@ export function buildSummaryData(
             )
           : "no earlier months",
       })),
-    largest_expenses: [...current.expenseRows]
-      .sort((a, b) => Number(b.amount) - Number(a.amount))
+    top_expenses: Object.values(
+      current.expenseRows.reduce<
+        Record<
+          string,
+          {
+            description: string;
+            category: string;
+            total: number;
+            times: number;
+          }
+        >
+      >((groups, t) => {
+        const description = t.description?.trim() || "No description";
+        const category = t.categories?.name ?? "No category";
+        const key = `${description.toLowerCase()}|${category}`;
+        groups[key] ??= { description, category, total: 0, times: 0 };
+        groups[key].total += Number(t.amount);
+        groups[key].times += 1;
+        return groups;
+      }, {}),
+    )
+      .sort((a, b) => b.total - a.total)
       .slice(0, 5)
-      .map((t) => ({
-        description: t.description || "No description",
-        category: t.categories?.name ?? "No category",
-        amount: rupiah(Number(t.amount)),
+      .map((g) => ({
+        description: g.description,
+        category: g.category,
+        total: rupiah(g.total),
+        times: g.times,
       })),
   };
 }
