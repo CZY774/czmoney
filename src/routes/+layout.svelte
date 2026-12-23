@@ -372,7 +372,10 @@
     <div class="min-h-screen flex items-center justify-center">
       <div class="text-muted-foreground text-sm">Loading</div>
     </div>
-  {:else if user}
+  {:else if user && !currentPath.startsWith("/auth/")}
+    <!-- A reset link signs the user in, but its page stands alone. Keeping it out
+         of this branch also stops the sign-out after a new password from
+         mounting the page a second time, which reported the link as expired. -->
     <svg
       class="absolute h-0 w-0 overflow-hidden"
       aria-hidden="true"
