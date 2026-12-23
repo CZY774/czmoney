@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { get, set } from "idb-keyval";
   import { resolve } from "$app/paths";
-  import { supabase } from "$lib/services/supabase";
+  import { supabase, getSignedInUser } from "$lib/services/supabase";
   import {
     dayTotals,
     fetchMonth,
@@ -81,8 +81,7 @@
   }
 
   async function load() {
-    const { data } = await supabase.auth.getSession();
-    const userId = data.session?.user.id;
+    const userId = (await getSignedInUser())?.id;
     if (!userId) return;
     const key = `targets:${userId}`;
 

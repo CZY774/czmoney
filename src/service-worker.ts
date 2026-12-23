@@ -2,11 +2,23 @@ import { build, files, version } from "$service-worker";
 
 const CACHE = `cache-${version}`;
 const ASSETS = [...build, ...files];
+// Pages that open without a connection. Their HTML holds nothing of the user:
+// each page reads the account and its data after it has opened.
+const PAGES = ["/", "/budgets", "/reports", "/settings", "/auth/login"];
 
-// Install - cache static assets only. A new version then waits until Refresh is
-// tapped or every tab of the app is closed.
+// Install - cache static assets and pages. A new version then waits until Refresh
+// is tapped or every tab of the app is closed.
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll([
+          ...ASSETS,
+          ...PAGES.map((path) => new Request(path, { cache: "reload" })),
+        ]),
+      ),
+  );
 });
 
 // Activate - clean old caches
@@ -44,30 +56,38 @@ self.addEventListener("fetch", (event) => {
   // Skip local API calls - always fresh
   if (url.pathname.startsWith("/api/")) return;
 
-  // Files of a newer version are not in this cache. Without this they got the 3
-  // second limit for pages, and a slow line received an error instead of code.
-  if (request.mode !== "navigate" && !ASSETS.includes(url.pathname)) return;
+  if (request.mode === "navigate") {
+    event.respondWith(openPage(request, url.pathname));
+    return;
+  }
 
+  // Files of a newer version are not in this cache: the browser loads them itself
+  if (!ASSETS.includes(url.pathname)) return;
+
+  // Static assets: cache-first
   event.respondWith(
-    caches.open(CACHE).then((cache) => {
-      // Static assets: cache-first
-      if (ASSETS.includes(url.pathname)) {
-        return cache.match(request).then(
-          (cached) =>
-            cached ||
-            fetch(request).then((response) => {
-              cache.put(request, response.clone());
-              return response;
-            }),
-        );
-      }
-
-      // Pages: network-first with fast timeout
-      return fetch(request, {
-        signal: AbortSignal.timeout(3000),
-      }).catch(
-        () => cache.match("/") || new Response("Offline", { status: 503 }),
-      );
-    }),
+    caches.open(CACHE).then((cache) =>
+      cache.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            cache.put(request, response.clone());
+            return response;
+          }),
+      ),
+    ),
   );
 });
+
+// The server gets 3 seconds. After that, or without a connection, the stored page
+// opens. A page that is not stored keeps waiting for the server.
+async function openPage(request: Request, path: string): Promise<Response> {
+  const cache = await caches.open(CACHE);
+  const stored = await cache.match(path);
+  const fresh = fetch(request);
+  if (!stored) return fresh;
+  const tooSlow = new Promise<Response>((resolve) =>
+    setTimeout(() => resolve(stored), 3000),
+  );
+  return Promise.race([fresh, tooSlow]).catch(() => stored);
+}

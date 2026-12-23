@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/services/supabase";
+  import { supabase, getSignedInUser, signOut } from "$lib/services/supabase";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -26,6 +26,10 @@
   };
   let syncStatus = { pending: 0, lastSync: null };
   let loading = true;
+  // False until the server or the page cache gave an answer, so the page never
+  // shows an empty form or list for data it could not load
+  let profileLoaded = false;
+  let snapshotsLoaded = false;
   let saving = false;
   let syncing = false;
   let isOffline = false;
@@ -48,7 +52,7 @@
   let profileFromCache: string | null = null;
 
   function saveSettingsCache() {
-    if (!user) return;
+    if (!user || !profileLoaded || !snapshotsLoaded) return;
     writePageCache(`settings:${user.id}`, {
       profile: { ...profile },
       snapshots: [...snapshots],
@@ -58,6 +62,8 @@
   function handleOnline() {
     isOffline = false;
     loadSyncStatus();
+    if (!profileLoaded) void loadProfile();
+    if (!snapshotsLoaded) void loadSnapshots();
   }
 
   function handleSyncStatusChanged() {
@@ -71,9 +77,9 @@
   onMount(() => {
     let disposed = false;
     async function initializeSettings() {
-      const { data } = await supabase.auth.getSession();
+      const signedIn = await getSignedInUser();
       if (disposed) return;
-      user = data.session?.user || null;
+      user = signedIn;
 
       if (!user) {
         goto(resolve("/auth/login"));
@@ -88,17 +94,19 @@
         profile = { ...cached.profile };
         profileFromCache = JSON.stringify(profile);
         snapshots = [...cached.snapshots];
+        profileLoaded = true;
+        snapshotsLoaded = true;
         loading = false;
       }
-
-      await Promise.all([loadProfile(), loadSyncStatus(), loadSnapshots()]);
-      if (disposed) return;
-      loading = false;
 
       // Monitor online status
       isOffline = !navigator.onLine;
       window.addEventListener("online", handleOnline);
       window.addEventListener("offline", handleOffline);
+
+      await Promise.all([loadProfile(), loadSyncStatus(), loadSnapshots()]);
+      if (disposed) return;
+      loading = false;
     }
 
     window.addEventListener("syncStatusChanged", handleSyncStatusChanged);
@@ -113,13 +121,15 @@
   });
 
   async function loadProfile() {
-    if (!user) return;
-    const { data } = await supabase
+    if (!user || !navigator.onLine) return;
+    const { data, error } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
       .single();
 
+    // PGRST116: no profile row yet, so the empty form is right
+    if (!error || error.code === "PGRST116") profileLoaded = true;
     if (data) {
       const fresh = {
         full_name: data.full_name || "",
@@ -218,7 +228,7 @@
   }
 
   async function loadSnapshots() {
-    if (!user) return;
+    if (!user || !navigator.onLine) return;
     const { data } = await supabase
       .from("investment_snapshots")
       .select("id, as_of, amount")
@@ -227,6 +237,7 @@
 
     if (data) {
       snapshots = data;
+      snapshotsLoaded = true;
       saveSettingsCache();
     }
   }
@@ -334,14 +345,9 @@
     }
   }
 
-  async function signOut() {
-    try {
-      await supabase.auth.signOut();
-      goto(resolve("/auth/login"));
-    } catch (error) {
-      console.error("Sign out error:", error);
-      goto(resolve("/auth/login"));
-    }
+  async function logOut() {
+    await signOut();
+    goto(resolve("/auth/login"));
   }
 </script>
 
@@ -354,7 +360,7 @@
     <h1 class="text-xl font-semibold tracking-tight">Settings</h1>
     <button
       type="button"
-      on:click={signOut}
+      on:click={logOut}
       class="flex-none min-h-11 rounded-lg border border-critical px-5 text-sm text-critical hover:bg-critical hover:text-white"
     >
       Log out
@@ -368,77 +374,87 @@
       <!-- Profile -->
       <section aria-labelledby="h-profile" class="border-t border-border pt-5">
         <h2 id="h-profile" class="pb-4 text-[15px] font-semibold">Profile</h2>
-        <form class="grid gap-5" on:submit|preventDefault={saveProfile}>
-          <div>
-            <label for="full-name" class="mb-1.5 block text-sm text-ink-2"
-              >Full name</label
-            >
-            <input
-              id="full-name"
-              type="text"
-              bind:value={profile.full_name}
-              placeholder="Your full name"
-              class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
-            />
-          </div>
+        {#if profileLoaded}
+          <form class="grid gap-5" on:submit|preventDefault={saveProfile}>
+            <div>
+              <label for="full-name" class="mb-1.5 block text-sm text-ink-2"
+                >Full name</label
+              >
+              <input
+                id="full-name"
+                type="text"
+                bind:value={profile.full_name}
+                placeholder="Your full name"
+                class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+              />
+            </div>
 
-          <div>
-            <label for="monthly-income" class="mb-1.5 block text-sm text-ink-2"
-              >Monthly income (IDR)</label
-            >
-            <input
-              id="monthly-income"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              step="100000"
-              bind:value={profile.monthly_income}
-              placeholder="0"
-              class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
-            />
-          </div>
+            <div>
+              <label
+                for="monthly-income"
+                class="mb-1.5 block text-sm text-ink-2"
+                >Monthly income (IDR)</label
+              >
+              <input
+                id="monthly-income"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                step="100000"
+                bind:value={profile.monthly_income}
+                placeholder="0"
+                class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+              />
+            </div>
 
-          <div>
-            <label for="savings-target" class="mb-1.5 block text-sm text-ink-2"
-              >Monthly savings target (IDR)</label
-            >
-            <input
-              id="savings-target"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              step="50000"
-              bind:value={profile.savings_target}
-              placeholder="0"
-              class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
-            />
-          </div>
+            <div>
+              <label
+                for="savings-target"
+                class="mb-1.5 block text-sm text-ink-2"
+                >Monthly savings target (IDR)</label
+              >
+              <input
+                id="savings-target"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                step="50000"
+                bind:value={profile.savings_target}
+                placeholder="0"
+                class="amt h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground placeholder:text-ink-3"
+              />
+            </div>
 
-          <div>
-            <label for="currency" class="mb-1.5 block text-sm text-ink-2"
-              >Preferred currency</label
-            >
-            <select
-              id="currency"
-              bind:value={profile.preferred_currency}
-              class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
-            >
-              <option value="IDR">IDR, Indonesian rupiah</option>
-              <option value="USD">USD, US dollar</option>
-              <option value="EUR">EUR, euro</option>
-            </select>
-          </div>
+            <div>
+              <label for="currency" class="mb-1.5 block text-sm text-ink-2"
+                >Preferred currency</label
+              >
+              <select
+                id="currency"
+                bind:value={profile.preferred_currency}
+                class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+              >
+                <option value="IDR">IDR, Indonesian rupiah</option>
+                <option value="USD">USD, US dollar</option>
+                <option value="EUR">EUR, euro</option>
+              </select>
+            </div>
 
-          <div>
-            <button
-              type="submit"
-              disabled={saving}
-              class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
-            >
-              {saving ? "Saving" : "Save profile"}
-            </button>
-          </div>
-        </form>
+            <div>
+              <button
+                type="submit"
+                disabled={saving}
+                class="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
+              >
+                {saving ? "Saving" : "Save profile"}
+              </button>
+            </div>
+          </form>
+        {:else}
+          <p class="text-sm text-ink-2">
+            Couldn't load your profile. Check your connection.
+          </p>
+        {/if}
       </section>
 
       <!-- Sync -->
@@ -586,7 +602,11 @@
           </div>
         </form>
 
-        {#if snapshots.length === 0}
+        {#if !snapshotsLoaded}
+          <p class="mt-6 text-sm text-ink-2">
+            Couldn't load your snapshots. Check your connection.
+          </p>
+        {:else if snapshots.length === 0}
           <p class="mt-6 text-sm text-ink-2">No snapshots yet.</p>
         {:else}
           <ul class="mt-6">

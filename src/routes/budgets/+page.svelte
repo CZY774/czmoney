@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/services/supabase";
+  import { supabase, getSignedInUser } from "$lib/services/supabase";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "$lib/stores/toast";
@@ -22,6 +22,9 @@
     categories: { name: string };
   }> = [];
   let loading = true;
+  // False until the server or the page cache gave an answer, so the page never
+  // says "No budgets yet" about budgets it could not load
+  let loaded = false;
   let saving = false;
   let showDeleteConfirm = false;
   let budgetToDelete: string | null = null;
@@ -34,8 +37,7 @@
 
   onMount(() => {
     async function initializeBudgets() {
-      const { data } = await supabase.auth.getSession();
-      user = data.session?.user || null;
+      user = await getSignedInUser();
 
       if (!user) {
         goto(resolve("/auth/login"));
@@ -49,6 +51,7 @@
       if (cached) {
         categories = [...cached.categories];
         budgets = [...cached.budgets];
+        loaded = true;
         loading = false;
       }
 
@@ -56,11 +59,13 @@
       loading = false;
     }
 
+    window.addEventListener("online", loadData);
     void initializeBudgets();
+    return () => window.removeEventListener("online", loadData);
   });
 
   async function loadData() {
-    if (!user) return;
+    if (!user || !navigator.onLine) return;
 
     // Load categories
     const { data: categoriesData } = await supabase
@@ -78,7 +83,9 @@
       .select("*, categories(name)")
       .eq("user_id", user.id);
 
-    if (budgetsData) budgets = budgetsData;
+    if (!budgetsData) return;
+    budgets = budgetsData;
+    loaded = true;
 
     writePageCache(`budgets:${user.id}`, {
       categories: [...categories],
@@ -159,6 +166,10 @@
 
   {#if loading}
     <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+  {:else if !loaded}
+    <p class="py-16 text-center text-sm text-ink-2">
+      Couldn't load your budgets. Check your connection.
+    </p>
   {:else}
     <!-- Add a budget -->
     <section aria-labelledby="h-new" class="border-t border-border pt-5">

@@ -2,7 +2,7 @@
   import "../app.css";
   import { onMount } from "svelte";
   import { page } from "$app/stores";
-  import { supabase, getSession } from "$lib/services/supabase";
+  import { supabase, getSignedInUser, signOut } from "$lib/services/supabase";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { set } from "idb-keyval";
@@ -176,12 +176,23 @@
         cleanupServiceWorkerUpdate = registerServiceWorkerUpdateHandler();
       }
 
-      const { data } = await getSession();
-      user = data.session?.user || null;
+      user = await getSignedInUser();
+      // Nobody is signed in, so nothing of an earlier account may stay here. A
+      // sign-out that never reached the server ends here too.
+      if (!user) void clearStoredMonths();
       loading = false;
+
+      // Registered before anything that waits for the server
+      isOffline = !navigator.onLine;
+      if (isOffline) startOfflineToastTimer();
+      window.addEventListener("online", handleOnline);
+      window.addEventListener("offline", handleOffline);
 
       const { data: authState } = supabase.auth.onAuthStateChange(
         (event, session) => {
+          // Without a connection an expired session is reported as none. Only a
+          // real sign-out takes the account away.
+          if (event === "INITIAL_SESSION" && !session) return;
           user = session?.user || null;
 
           // Every sign-out path (layout, Settings, idle timeout, password reset)
@@ -225,11 +236,6 @@
       }
 
       cleanupVisibilityChange = handleVisibilityChange();
-
-      isOffline = !navigator.onLine;
-      if (isOffline) startOfflineToastTimer();
-      window.addEventListener("online", handleOnline);
-      window.addEventListener("offline", handleOffline);
     }
 
     void initializeClient();
@@ -315,16 +321,10 @@
     }
   }
 
-  async function signOut() {
-    try {
-      await supabase.auth.signOut();
-      user = null;
-      goto(resolve("/auth/login"));
-    } catch (error) {
-      console.error("Sign out error:", error);
-      user = null;
-      goto(resolve("/auth/login"));
-    }
+  async function logOut() {
+    await signOut();
+    user = null;
+    goto(resolve("/auth/login"));
   }
 
   let cameFromApp = false;
@@ -594,7 +594,7 @@
           </a>
           <button
             type="button"
-            on:click={signOut}
+            on:click={logOut}
             class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm text-ink-3 hover:text-foreground"
           >
             <svg class="size-5 flex-none" aria-hidden="true"

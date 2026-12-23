@@ -1,9 +1,12 @@
 import {
   createClient,
   isAuthRetryableFetchError,
+  type Session,
   type SupabaseClient,
+  type User,
 } from "@supabase/supabase-js";
 import { browser } from "$app/environment";
+import { resolve } from "$app/paths";
 import type { Transaction, Category, Profile } from "$lib/types";
 
 // Client-side: use import.meta.env
@@ -19,6 +22,10 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error("Missing Supabase environment variables");
 }
 
+// Where supabase-js keeps the session. This is its own default name, written out
+// because getSignedInUser reads it.
+const SESSION_KEY = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
+
 export const supabase: SupabaseClient = createClient(
   supabaseUrl,
   supabaseAnonKey,
@@ -29,39 +36,73 @@ export const supabase: SupabaseClient = createClient(
         Pragma: "no-cache",
       },
     },
+    auth: { storageKey: SESSION_KEY },
   },
 );
 
-export async function getSession() {
-  if (!browser) return { data: { session: null } };
-  return await supabase.auth.getSession();
+const SESSION_TIMEOUT_MS = 5000;
+
+/** What the promise gives, or null when that takes longer than 5 seconds */
+async function inTime<T>(promise: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((done) => {
+    timer = setTimeout(() => done(null), SESSION_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-const TOKEN_TIMEOUT_MS = 5000;
-
 /**
- * The access token for a request to /api. With an expired session and no answer
- * from the auth server, supabase-js retries for about 25 seconds, and its
- * realtime heartbeat asks for the session every 25 seconds in the same queue, so
- * the wait may never end. After 5 seconds this answers "unreachable" instead.
+ * The session. With an expired one and no answer from the auth server,
+ * supabase-js retries for about 25 seconds, and its realtime heartbeat asks for
+ * the session every 25 seconds in the same queue, so the wait may never end.
+ * After 5 seconds this answers "unreachable" instead.
  */
+async function readSession(): Promise<{
+  session: Session | null;
+  unreachable: boolean;
+}> {
+  const result = await inTime(supabase.auth.getSession());
+  if (!result) return { session: null, unreachable: true };
+  return {
+    session: result.data.session,
+    unreachable: isAuthRetryableFetchError(result.error),
+  };
+}
+
+/** The access token for a request to /api */
 export async function getAccessToken(): Promise<{
   token: string | null;
   unreachable: boolean;
 }> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS);
-  });
+  const { session, unreachable } = await readSession();
+  return { token: session?.access_token ?? null, unreachable };
+}
+
+// Set once the auth server did not answer, so the next page does not wait again
+let authSilent = false;
+
+/**
+ * Who is signed in on this device. supabase-js reports nobody while an expired
+ * session cannot be refreshed, so without an answer from the auth server the
+ * account it stored is used. It removes that account when the user signs out or
+ * the server rejects the session, and every request is still checked there.
+ */
+export async function getSignedInUser(): Promise<User | null> {
+  if (!browser) return null;
+  if (navigator.onLine && !authSilent) {
+    const { session, unreachable } = await readSession();
+    if (!unreachable) return session?.user ?? null;
+    authSilent = true;
+  }
   try {
-    const result = await Promise.race([supabase.auth.getSession(), timeout]);
-    if (!result) return { token: null, unreachable: true };
-    return {
-      token: result.data.session?.access_token ?? null,
-      unreachable: isAuthRetryableFetchError(result.error),
-    };
-  } finally {
-    clearTimeout(timer);
+    const stored = localStorage.getItem(SESSION_KEY);
+    return stored ? (JSON.parse(stored).user ?? null) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -73,8 +114,21 @@ export async function signIn(email: string, password: string) {
   return await supabase.auth.signInWithPassword({ email, password });
 }
 
+/**
+ * Signs out on this device, also when the server cannot be told. supabase-js
+ * keeps the session in that case, and a refresh still on its way could store it
+ * again. So the session is removed here and the app starts over on Sign in,
+ * where the layout deletes the stored months.
+ */
 export async function signOut() {
-  return await supabase.auth.signOut();
+  if (navigator.onLine) {
+    const result = await inTime(supabase.auth.signOut()).catch(() => null);
+    if (result && !result.error) return;
+  }
+  localStorage.removeItem(SESSION_KEY);
+  window.location.replace(resolve("/auth/login"));
+  // The page is about to go: nothing after this call may run
+  await new Promise(() => {});
 }
 
 // Typed database operations

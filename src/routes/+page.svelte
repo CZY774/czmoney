@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { supabase, getAccessToken } from "$lib/services/supabase";
+  import {
+    supabase,
+    getAccessToken,
+    getSignedInUser,
+  } from "$lib/services/supabase";
   import { realtimeManager } from "$lib/services/realtimeManager";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -408,9 +412,8 @@
     let unsubscribe: (() => void) | null = null;
 
     async function start() {
-      const { data } = await supabase.auth.getSession();
+      const signedIn = await getSignedInUser();
       if (disposed) return;
-      const signedIn = data.session?.user ?? null;
       if (signedIn) queue = await listPendingTransactions();
       if (disposed) return;
       user = signedIn;

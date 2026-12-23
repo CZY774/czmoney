@@ -1,4 +1,4 @@
-import { supabase } from "$lib/services/supabase";
+import { signOut } from "$lib/services/supabase";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { toast } from "$lib/stores/toast";
@@ -68,7 +68,7 @@ function resetIdleTimer() {
 
   // Auto logout at 30 minutes
   idleTimer = setTimeout(async () => {
-    await supabase.auth.signOut();
+    await signOut();
     toast.info("Logged out after inactivity");
     const loginPath = resolve("/auth/login");
     goto(loginPath);

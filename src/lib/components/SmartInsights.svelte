@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/services/supabase";
+  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { localDateString } from "$lib/utils/localDate";
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
 
@@ -35,15 +35,17 @@
 
   async function loadInsights() {
     try {
-      const { data: session } = await supabase.auth.getSession();
-      const token = session.session?.access_token;
+      const user = await getSignedInUser();
 
-      const cacheKey = `insights:${session.session?.user.id}:${localDateString()}`;
+      const cacheKey = `insights:${user?.id}:${localDateString()}`;
       const cached = readPageCache<Insight[]>(cacheKey);
       if (cached) {
         insights = [...cached];
         loading = false;
       }
+
+      const { token } = await getAccessToken();
+      if (!token) return;
 
       const response = await fetch(`/api/insights?today=${localDateString()}`, {
         headers: {

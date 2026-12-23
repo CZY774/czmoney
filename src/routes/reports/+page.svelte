@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/services/supabase";
+  import {
+    supabase,
+    getAccessToken,
+    getSignedInUser,
+  } from "$lib/services/supabase";
   import { realtimeManager } from "$lib/services/realtimeManager";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -33,6 +37,9 @@
   let aiIsStale = false;
   let loading = true;
   let dataLoading = true; // Separate loading for main data
+  // False while the chosen month could not be loaded, so the page never shows
+  // zeros for a month it does not know
+  let monthLoaded = false;
   let generatingAI = false;
   let unsubscribe: (() => void) | null = null;
 
@@ -149,9 +156,9 @@
   onMount(() => {
     let disposed = false;
     async function initializeReports() {
-      const { data } = await supabase.auth.getSession();
+      const signedIn = await getSignedInUser();
       if (disposed) return;
-      user = data.session?.user || null;
+      user = signedIn;
 
       if (!user) {
         goto(resolve("/auth/login"));
@@ -162,6 +169,8 @@
 
       // Mark reports as visited for onboarding checklist
       localStorage.setItem("visited_reports", "true");
+
+      window.addEventListener("online", reload);
 
       // Load main data first (fast)
       await Promise.all([loadMonthlyData(), fetchCategoryTrends()]);
@@ -185,10 +194,18 @@
     return () => {
       disposed = true;
       window.removeEventListener("transactionUpdated", loadMonthlyData);
+      window.removeEventListener("online", reload);
       trendAbortController?.abort();
       if (unsubscribe) unsubscribe();
     };
   });
+
+  // Back online: load what could not be loaded before
+  function reload() {
+    void loadMonthlyData();
+    void fetchCategoryTrends();
+    void loadAISummary();
+  }
 
   async function loadMonthlyData() {
     if (!user) return;
@@ -203,7 +220,14 @@
       categoryData = [...cachedMonth.categoryData];
       dataLoading = false;
     } else {
+      monthlyData = { income: 0, expense: 0, balance: 0, transactions: [] };
+      categoryData = [];
       dataLoading = true;
+    }
+    monthLoaded = !!cachedMonth;
+    if (!navigator.onLine) {
+      dataLoading = false;
+      return;
     }
 
     const [year, month] = selectedMonth.split("-");
@@ -223,6 +247,7 @@
     if (selectedMonth !== requestedMonth) return;
 
     if (transactions) {
+      monthLoaded = true;
       monthlyData.transactions = transactions;
       monthlyData.income = transactions
         .filter((t) => t.type === "income")
@@ -272,8 +297,7 @@
     }
 
     try {
-      const { data: session } = await supabase.auth.getSession();
-      const token = session.session?.access_token;
+      const { token } = await getAccessToken();
 
       if (!token) return;
 
@@ -313,8 +337,7 @@
     aiIsStale = false;
 
     try {
-      const { data: session } = await supabase.auth.getSession();
-      const token = session.session?.access_token;
+      const { token } = await getAccessToken();
 
       const response = await fetch("/api/ai-summary", {
         method: "POST",
@@ -371,9 +394,12 @@
     const cachedTrend = readPageCache<TrendData>(trendKey);
     if (cachedTrend) yearTrend = cachedTrend;
     loadingTrends = !cachedTrend;
+    if (!navigator.onLine) {
+      loadingTrends = false;
+      return;
+    }
     try {
-      const { data: session } = await supabase.auth.getSession();
-      const token = session.session?.access_token;
+      const { token } = await getAccessToken();
 
       const res = await fetch(
         `/api/reports/category-trends?period=12&month=${localMonthString()}`,
@@ -570,6 +596,14 @@
       <div class="h-24 w-2/3 rounded bg-muted"></div>
       <div class="h-64 rounded bg-muted"></div>
     </div>
+  {:else if !monthLoaded}
+    <p class="py-16 text-center text-sm text-ink-2">
+      Couldn't load this month. Check your connection.
+    </p>
+    <!-- Its figures are kept on this device -->
+    {#if selectedMonth === localMonthString()}
+      <MonthTargets />
+    {/if}
   {:else}
     <!-- Month totals: one line each, the net is the figure that leads -->
     <section aria-labelledby="h-totals" class="border-t border-border pt-5">

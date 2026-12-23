@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from "svelte";
-  import { supabase, getAccessToken } from "$lib/services/supabase";
+  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
   import { toast } from "$lib/stores/toast";
@@ -43,10 +43,9 @@
   onMount(() => {
     let disposed = false;
     async function initializeForm() {
-      const { data } = await supabase.auth.getSession();
+      const signedIn = await getSignedInUser();
       if (disposed) return;
-      user = data.session?.user || null;
-      if (disposed) return;
+      user = signedIn;
 
       // Monitor online status
       isOffline = !navigator.onLine;
