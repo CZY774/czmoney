@@ -45,7 +45,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Some client-side flows call Supabase directly and rely on Row Level Security. Server API hardening does not cover every user action.
 - The AI summary is not regenerated on its own. When a transaction in the months it covers is added, edited or removed, or its category is renamed, Reports marks the summary as stale and you refresh it.
 - Offline support is limited to cached views and queued transaction create/update actions. Initial authentication, fresh data loading, and deleting a transaction require internet access.
-- If the access token has expired on a weak signal, a save waits until the Supabase client stops retrying the session refresh before it is queued. Reading `@supabase/auth-js` 2.75.0 puts that at about 25 to 30 seconds; it has not been measured on a phone.
+- If the access token has expired on a weak signal, a save waits up to 5 seconds for a new one before it is queued.
 - There is no `npm test`. `tests/harness/` holds Playwright scripts that are run by hand against the dev server with Supabase and `/api` mocked. `playwright-core` is a dev dependency; the headless browser it launches is installed separately, see `tests/harness/README.md`.
 
 ## Project Structure
