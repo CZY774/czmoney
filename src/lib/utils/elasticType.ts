@@ -77,6 +77,27 @@ function bearing(char: string): [number, number] {
   return found;
 }
 
+/** Advances of a whole text at widths 50, 100 and 150, in em */
+function advanceOf(text: string, weight: number): Advances {
+  measure(/^[\d.−]+$/.test(text) ? DIGITS : text, weight);
+  const total: Advances = [0, 0, 0];
+  for (const char of text) {
+    const a = advances.get(`${weight}${char}`)!;
+    total[0] += a[0];
+    total[1] += a[1];
+    total[2] += a[2];
+  }
+  return total;
+}
+
+/** The width axis value at which the advance is `wanted` em */
+function axisFor([low, mid, high]: Advances, wanted: number) {
+  if (wanted <= low) return 50;
+  if (wanted < mid) return 50 + (50 * (wanted - low)) / (mid - low);
+  if (wanted < high) return 100 + (50 * (wanted - mid)) / (high - mid);
+  return 150;
+}
+
 export type Shape = {
   /** Value for font-variation-settings */
   variation: string;
@@ -93,25 +114,10 @@ export function shapeFor(
   width: number,
   height: number,
 ): Shape {
-  measure(/^[\d.−]+$/.test(text) ? DIGITS : text, weight);
-  const total: Advances = [0, 0, 0];
-  for (const char of text) {
-    const a = advances.get(`${weight}${char}`)!;
-    total[0] += a[0];
-    total[1] += a[1];
-    total[2] += a[2];
-  }
+  const total = advanceOf(text, weight);
   const wanted = width / (height / capHeight);
-  const [low, mid, high] = total;
-  const axis =
-    wanted <= low
-      ? 50
-      : wanted < mid
-        ? 50 + (50 * (wanted - low)) / (mid - low)
-        : wanted < high
-          ? 100 + (50 * (wanted - mid)) / (high - mid)
-          : 150;
-  const advance = axis === 50 ? low : axis === 150 ? high : wanted;
+  const axis = axisFor(total, wanted);
+  const advance = axis === 50 ? total[0] : axis === 150 ? total[2] : wanted;
   // Side bearings are measured at 100. They are close to 0 at 50 and twice as
   // wide at 150.
   const open = (axis - 50) / 50;
@@ -143,6 +149,18 @@ export function fitStyle(
   const stretch = Math.min(maxStretch, width / (shape.ink * size));
   const x = -shape.left * size * stretch;
   return `font-size:${size}px;font-variation-settings:${shape.variation};transform:translate(${x.toFixed(2)}px,${topOffset(size).toFixed(2)}px) scaleX(${stretch.toFixed(4)})`;
+}
+
+const FIELD_SIZE = 32;
+const FIELD_WEIGHT = 600;
+
+/** Inline style for text being typed into a field: wide while it is short, narrower and then smaller as it grows */
+export function fieldStyle(text: string, width: number) {
+  const total = advanceOf(text, FIELD_WEIGHT);
+  const axis = Math.min(125, axisFor(total, width / FIELD_SIZE));
+  // Under 16px iOS zooms the page when the field gets focus
+  const size = Math.max(17, Math.min(FIELD_SIZE, width / total[0]));
+  return `--size:${size.toFixed(2)}px;font-variation-settings:"wdth" ${axis.toFixed(1)},"wght" ${FIELD_WEIGHT}`;
 }
 
 let gsap: typeof import("gsap").gsap | null = null;

@@ -41,6 +41,7 @@ Three environment variables override the defaults:
 | `form.cjs <outDir>` | "+" opens the add form on four device sizes, Cancel closes it, it reopens on the same page, the page behind it does not scroll (touch on the phone sizes, mouse wheel on the laptop size) and scrolls again after Cancel | `closedAfterCancel true`, `reopenedOnSamePage true`, `pageStaysBehindForm true`, `pageScrollsAfterClose true`, `errors []`. On a production build (2026-11-13, five fresh runs) the first click opened the form in 79 to 95ms, against 240ms on a freshly started dev server |
 | `edit.cjs` | Add a transaction, open its row and Edit it: once with the POST answered at once, once with it answered after 3 seconds | Each case: one row, one PUT, the PUT carries the server id, no "Failed to save" toast, `ALL OK: true` |
 | `month.cjs` | The Month page against a mock that keeps state: tap, drag, arrow keys and Escape on the calendar; search and filters leave the figure alone; a rejected and an accepted delete; an edit that moves a row to last month; offline, a month seen before shows its own rows and one never seen says so; a queued expense counts in the balance and becomes one row after the sync; sign-out deletes the stored months and keeps the queue; a second account sees none of the first one's rows; a read that answers late does not hide a new row; `/transactions` lands on Month; reduced motion | `ALL OK: true`, about 25 seconds |
+| `auth.cjs [outDir]` | The signed-out pages. Landing: the sample month plays and ends on 3.971.000, a tap shows a day, a tap during the play ends it, a toast stays above the buttons, Create account opens with one view transition and with none under reduced motion. Sign in, create account, reset and new password: which field is named when one is missing, errors from the server on the page, "Email sent" with the address and no toast, a new password is saved once and ends on sign in and stays there, a link without a session says so. Every page at 11 sizes from 280 to 1920: nothing wider than the screen, targets at least 44px high, the title as wide as its box, a 41-character address readable from end to end. With `outDir`, screenshots of all of it | `ALL OK: true`, about 59 seconds |
 | `nav.cjs` | `__data.json` requests per tab click | 0 on all three tabs |
 | `period.cjs` | Trends requests and x-axis labels per period button on Reports | 1 request on load, 0 per click, 6, 3 and 12 labels |
 | `revisit.cjs` | Supabase and `/api` delayed 2000ms on a revisit; content 300ms after the click; a name typed into Settings survives the refresh | `ALL OK: true` |
@@ -72,7 +73,7 @@ would satisfy it. `flaky.cjs` keeps its own equivalent log (`window.__toastLog`)
 (browser setup, fixtures, mocks and the toast recorder), then adds the form
 check after the `// ---- form check` marker. `nav`, `order`, `period`, `revisit`,
 `active`, `info`, `logout`, `sync`, `categories`, `flaky`, `toast`, `welcome`,
-`colors`, `edit` and `month` read
+`colors`, `edit`, `month` and `auth` read
 `form.cjs`, keep everything above that marker, and `eval` it with their own
 check appended. The toast log helpers (`toastMark`, `toastLogged`,
 `toastLoggedCount`) live above the marker too.

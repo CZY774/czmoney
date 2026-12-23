@@ -21,6 +21,10 @@
   export let selected = 0;
   /** YYYY-MM-DD */
   export let todayKey: string;
+  /** Height in px. Without it the calendar fills what is left of the screen. */
+  export let height = 0;
+  /** Days after this one are drawn as not here yet, to play a month day by day */
+  export let upTo = 31;
 
   const dispatch = createEventDispatcher<{
     pick: { day: number; dragging: boolean };
@@ -52,7 +56,10 @@
     "en-GB",
     { month: "long" },
   );
-  $: weights = levelWeights(days.map((d) => d.spent));
+  // Ranked over the whole month, so a day keeps its weight while others appear
+  $: weights = levelWeights(days.map((d) => d.spent)).map((weight, i) =>
+    i < upTo ? weight : NOTHING_SPENT,
+  );
   // Weekdays and dates share one tab stop; arrow keys move inside
   $: tabStop = selected || (month === todayKey.slice(0, 7) ? todayDay : 1);
   $: todayDay = Number(todayKey.slice(8, 10));
@@ -76,11 +83,12 @@
 
   const rupiah = (amount: number) => `Rp ${amount.toLocaleString("id-ID")}`;
 
-  $: cellInfo = days.map(({ spent, income }, i) => {
+  $: cellInfo = days.map((total, i) => {
     const day = i + 1;
+    const { spent, income } = day <= upTo ? total : { spent: 0, income: 0 };
     const key = `${month}-${String(day).padStart(2, "0")}`;
     const isToday = key === todayKey;
-    const future = key > todayKey;
+    const future = key > todayKey || day > upTo;
     const spoken = [`${day} ${monthName}`];
     if (spent) spoken.push(`spent ${rupiah(spent)}`);
     else spoken.push(future ? "not here yet" : "nothing spent");
@@ -139,9 +147,10 @@
       cols: WEEKDAYS.map((_, i) => (i === column ? 2.5 : 1)),
       rows: Array.from({ length: rowCount }, (_, i) => (i === row ? 2.1 : 1)),
       height:
-        selected && !dragging
+        height ||
+        (selected && !dragging
           ? Math.min(full * 0.84, rowCount * 62 + 56)
-          : full,
+          : full),
     };
     const x = edges(goal.cols, width);
     const y = edges(goal.rows, goal.height);
@@ -190,7 +199,7 @@
   }
 
   $: {
-    void [month, days, selected, dragging, width, room];
+    void [month, days, selected, dragging, width, room, height, upTo];
     if (ready && width) void refresh();
   }
 
@@ -333,6 +342,7 @@
   bind:this={calendar}
   class="calendar"
   class:ready
+  class:playing={upTo < days.length}
   role="group"
   aria-label="Spending per day, {monthName} {year}"
   on:pointerdown={(e) => (start = { x: e.clientX, y: e.clientY })}
@@ -413,6 +423,13 @@
     white-space: pre;
     transform-origin: 0 0;
     pointer-events: none;
+  }
+
+  /* A day that appears grows from thin to its own weight */
+  .playing .date {
+    transition:
+      font-variation-settings 0.3s cubic-bezier(0.2, 0.9, 0.2, 1),
+      transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
   }
 
   .label {

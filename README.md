@@ -13,7 +13,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Tailwind CSS 4
 - Supabase Auth and PostgreSQL
 - ApexCharts (Reports only)
-- GSAP for the motion on Month, loaded after the page has painted
+- GSAP for the motion on Month and the landing page, loaded after the page has painted
 - Self-hosted variable fonts: Mona Sans for text, Anybody for display type (`static/fonts/`, latin subset)
 - Google Gemini API
 - IndexedDB through `idb-keyval`
@@ -23,6 +23,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 ## Features
 
 - User authentication through Supabase.
+- Signed out: the landing page is the calendar of Month with a made-up month that fills itself in, day after day, and can then be tapped and dragged. Sign in, create account and the two reset pages set their title as wide as the screen and show errors in one line above the fields. After signing up, the page says that a confirmation email was sent and stays there.
 - Month: one figure set as wide as the screen (the balance), a calendar where the days that cost more are set heavier, and the transactions grouped by day. Tapping a day or dragging across the calendar shows what that day cost and lists only its transactions. The arrows step through months and a tap on the month name opens a month picker. The figure includes transactions that are not synced yet.
 - Navigation: a text tab bar (Month, Budgets, Reports) with an add block at the right edge below 768px, an icon rail from 768px, and a labelled sidebar from 1120px. `/transactions` redirects to Month.
 - Transaction create, update and delete. Search matches the description and the category name; one filter covers type and category. Both narrow the list, not the calendar.

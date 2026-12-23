@@ -88,6 +88,19 @@ html:has([aria-modal="true"]) {
   overflow: hidden;
 }
 
+/* The place of the scrollbar shows the color of <html>: without this a cobalt
+   page has a black strip on its right on a PC */
+html:has([data-page="blue"]) {
+  background-color: var(--color-primary);
+}
+
+/* The only view transition is in Landing.svelte, which moves the new page itself */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);

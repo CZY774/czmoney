@@ -7,10 +7,10 @@
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import Landing from "$lib/components/Landing.svelte";
   import MonthCalendar from "$lib/components/MonthCalendar.svelte";
   import MonthList from "$lib/components/MonthList.svelte";
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
   import TransactionForm from "$lib/components/TransactionForm.svelte";
   import { loadCategories } from "$lib/services/categories";
   import {
@@ -495,42 +495,11 @@
   {/if}
 </svelte:head>
 
-{#if !user && loading}
-  <div class="space-y-6">
-    <div class="h-10 bg-card/50 rounded w-48 animate-pulse"></div>
-    <Skeleton type="card" count={3} />
-  </div>
-{:else if !user}
-  <!-- Landing -->
-  <div class="flex min-h-screen flex-col justify-center px-6 py-12">
-    <main class="mx-auto w-full max-w-md">
-      <p class="text-sm font-semibold text-blue-text">CZmoneY</p>
-      <h1 class="mt-6 text-3xl font-semibold tracking-tight sm:text-4xl">
-        Track where the money goes.
-      </h1>
-      <!-- prettier-ignore -->
-      <p class="mt-4 text-[15px] leading-relaxed text-ink-2">
-        Track expenses, view reports, get insights. Works offline, and your numbers stay in your own account.
-      </p>
-
-      <div class="mt-10 flex flex-col gap-3 sm:flex-row">
-        <a
-          href={resolve("/auth/register")}
-          data-sveltekit-preload-data
-          class="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 active:scale-[0.98]"
-        >
-          Get started
-        </a>
-        <a
-          href={resolve("/auth/login")}
-          data-sveltekit-preload-data
-          class="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-rule-strong px-5 text-sm hover:bg-accent"
-        >
-          Sign in
-        </a>
-      </div>
-    </main>
-  </div>
+{#if !user}
+  <!-- Nothing until the session is read: it takes a moment, a placeholder would only flash -->
+  {#if !loading}
+    <Landing />
+  {/if}
 {:else}
   <div
     class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
