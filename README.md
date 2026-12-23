@@ -12,7 +12,8 @@ This repository is intentionally documented conservatively. Do not claim financi
 - TypeScript
 - Tailwind CSS 4
 - Supabase Auth and PostgreSQL
-- ApexCharts (Reports only; the dashboard uses plain CSS bars)
+- ApexCharts (Reports only)
+- GSAP for the motion on Month, loaded after the page has painted
 - Self-hosted variable fonts: Mona Sans for text, Anybody for display type (`static/fonts/`, latin subset)
 - Google Gemini API
 - IndexedDB through `idb-keyval`
@@ -22,17 +23,17 @@ This repository is intentionally documented conservatively. Do not claim financi
 ## Features
 
 - User authentication through Supabase.
-- Dashboard for the current month: balance, income and expense, the share of income kept, expense so far this year against the same period last year, savings target progress, spending pace against the day of the month, category breakdown, and recent transactions grouped by day. Figures from the last visit show immediately while fresh numbers load.
-- Navigation: a text tab bar (Month, Budgets, Reports) with an add block at the right edge below 768px, an icon rail from 768px, and a labelled sidebar from 1120px. Below 768px, Transactions opens from "All transactions" on Month or from the add block.
-- Transaction create, update, delete, filtering, search, and pagination.
+- Month: one figure set as wide as the screen (the balance), a calendar where the days that cost more are set heavier, and the transactions grouped by day. Tapping a day or dragging across the calendar shows what that day cost and lists only its transactions. The arrows step through months and a tap on the month name opens a month picker. The figure includes transactions that are not synced yet.
+- Navigation: a text tab bar (Month, Budgets, Reports) with an add block at the right edge below 768px, an icon rail from 768px, and a labelled sidebar from 1120px. `/transactions` redirects to Month.
+- Transaction create, update and delete. Search matches the description and the category name; one filter covers type and category. Both narrow the list, not the calendar.
 - Budget management by expense category.
-- Archived categories: hidden from the add form, while their transactions stay in the list, dashboard and Reports. The Transactions filter still lists them. The Budgets category picker leaves them out, and budgets already set on them stay. There is no archive control in the app; set `categories.archived` in Supabase.
+- Archived categories: hidden from the add form, while their transactions stay on Month and Reports. The filter on Month lists them for months that use them. The Budgets category picker leaves them out, and budgets already set on them stay. There is no archive control in the app; set `categories.archived` in Supabase.
 - Smart insights endpoint for budget alerts, spending projection, and savings target checks.
 - AI monthly summary using Google Gemini, with cached summaries and stale-data indication.
-- Reports page with CSV and PDF export.
+- Reports page with CSV and PDF export. For the current month it also shows the savings target, spending pace against the day of the month, the share of income kept, expense so far this year against the same period last year, and the 4% rule.
 - Supabase Realtime subscriptions for transaction refresh.
 - Basic PWA support through a SvelteKit service worker, web manifest, and app icons.
-- Offline viewing for previously cached dashboard and transaction data. The add form keeps the category list from the last online visit to Transactions, stored in IndexedDB.
+- Offline viewing: every month opened on this device is kept in IndexedDB per account, and a month that was never opened says so. Signing out deletes them. The add form keeps the category list from the last online visit to Month, also in IndexedDB.
 - Offline queue for transaction create and update operations. A save made online is queued too when it gets no usable answer: the request fails, runs past 15 seconds, gets a 502, 503 or 504, or the session cannot be refreshed. Those saves retry after 15, 30 and 60 seconds, then every 120 seconds, and when the app comes back to the foreground. Until they reach the server, the transaction list shows them with "Not synced" and without Edit or Delete. Other errors are not retried on their own: in the form they remove the row and show the error, and in the queue they wait in Settings for Retry or Discard.
 - Toasts: one at a time, above the bottom bar on phones and at the bottom right from 768px. A toast stays for 1 second, or 8 seconds for errors and toasts with a button, and a tap dismisses it. Saving a transaction while online shows no toast; the new or edited row is highlighted instead.
 - Confirmation dialogs, onboarding modal, empty states, and setup checklist.
@@ -62,12 +63,12 @@ src/
     utils/             Idempotency, performance, and idle logout helpers
   routes/
     +layout.svelte     App shell, navigation, auth state, onboarding, updates
-    +page.svelte       Dashboard and public landing screen
+    +page.svelte       Month and public landing screen
     auth/              Login, register, forgot password, reset password
     budgets/           Budget management
     reports/           Reports, AI summary, CSV/PDF export
     settings/          Profile and offline sync controls
-    transactions/      Transaction management
+    transactions/      Redirect to Month, for old links
     api/               Server endpoints for transactions, insights, AI summary, trends, version
 static/
   icon.svg
@@ -90,7 +91,7 @@ Four database objects sit outside the base schema, and the app runs without them
 - `categories.archived`: boolean, not null, default `false`. The add form hides archived categories, and editing a transaction keeps its archived category selectable. The column is optional: without it every category shows.
 - `ai_summaries.data_hash`: text, nullable. The AI summary endpoint stores a hash of the transactions a summary used, and Reports shows the summary as stale when the hash no longer matches. Summaries saved before the column existed show as stale until refreshed. Add the column before deploying: without it, saving a summary fails, so every visit to Reports calls Gemini again.
 
-Without `expense_total` or `investment_snapshots`, the dashboard hides the lines that depend on them and the rest of the page works.
+Without `expense_total` or `investment_snapshots`, Reports hides the lines that depend on them and the rest of the page works.
 
 ## Environment Variables
 

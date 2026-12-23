@@ -30,7 +30,7 @@
   let syncing = false;
   let isOffline = false;
 
-  // Invested assets: dated snapshots for the dashboard 4% rule
+  // Invested assets: dated snapshots for the 4% rule on Reports
   let snapshots: Array<{ id: string; as_of: string; amount: number }> = [];
   let snapshot = { amount: "", as_of: localDateString(new Date()) };
   let snapshotSaving = false;
@@ -542,7 +542,7 @@
           Invested assets
         </h2>
         <!-- prettier-ignore -->
-        <p class="mb-5 text-sm text-ink-3">Record what your investments are worth on a date. The dashboard compares the latest record with 25 times your yearly expenses (the 4% rule).</p>
+        <p class="mb-5 text-sm text-ink-3">Record what your investments are worth on a date. Reports compares the latest record with 25 times your yearly expenses (the 4% rule).</p>
         <form class="grid gap-5" on:submit|preventDefault={saveSnapshot}>
           <div class="grid gap-5 sm:grid-cols-2">
             <div>

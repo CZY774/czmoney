@@ -18,6 +18,9 @@ async function main() {
     await mock(context);
     const puts = [];
     let serverId = null;
+    // The page reads the month again after a save, so the read has to hold the saved row
+    let saved = null;
+    await context.route(SUPA + "/rest/v1/transactions**", (route) => (saved && route.request().method() === "GET" ? json(route, [saved, ...transactions]) : route.fallback()));
     // Registered after mock(), so it answers first
     await context.route(BASE + "/api/transactions", async (route) => {
       const req = route.request();
@@ -25,7 +28,8 @@ async function main() {
       if (req.method() === "POST") {
         await sleep(postDelay);
         serverId = "11111111-2222-4333-8444-" + String(Date.now()).slice(-12).padStart(12, "0");
-        return json(route, { data: { id: serverId, user_id: UID, txn_date: b.txn_date, type: b.type, amount: b.amount, description: b.description, category_id: b.category_id || null, created_at: new Date().toISOString() } }, 200);
+        saved = { id: serverId, user_id: UID, txn_date: b.txn_date, type: b.type, amount: b.amount, description: b.description, category_id: b.category_id || null, created_at: new Date().toISOString() };
+        return json(route, { data: saved }, 200);
       }
       if (req.method() === "PUT") {
         puts.push(b);
@@ -38,11 +42,11 @@ async function main() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 160)));
-    await page.goto(BASE + "/transactions", { waitUntil: "networkidle", timeout: 30000 });
+    await page.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 });
     await page.waitForTimeout(500);
 
     const desc = "edit check " + label;
-    await page.getByRole("button", { name: "Add transaction" }).first().click();
+    await page.locator('a[aria-label="Add transaction"]').first().click();
     await page.locator("#txn-amount").fill("1");
     await page.locator("#txn-description").fill(desc);
     await page.locator('[aria-labelledby="txn-form-title"] button[type="submit"]').click();
@@ -52,7 +56,8 @@ async function main() {
     const row = page.locator("li", { hasText: desc });
     check(label + " one row for the new transaction", (await row.count()) === 1, "count=" + (await row.count()));
     const from = await toastMark(page);
-    await row.getByRole("button", { name: "Edit" }).click();
+    await row.getByRole("button").first().click();
+    await row.getByRole("button", { name: "Edit", exact: true }).click();
     await page.locator("#txn-amount").fill("2");
     await page.locator('[aria-labelledby="txn-form-title"] button[type="submit"]').click();
     await sleep(1000);

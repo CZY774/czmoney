@@ -8,7 +8,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     await mock(context);
     await context.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); localStorage.setItem("checklist_dismissed", "true"); } catch {} }, [STORAGE_KEY, JSON.stringify(session)]);
     const page = await context.newPage();
-    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    await page.goto(BASE + "/reports", { waitUntil: "networkidle" });
     await page.waitForTimeout(600);
     const order = await page.evaluate(() => [...document.querySelectorAll("main h2")].map((h) => { const b = h.getBoundingClientRect(); return [h.textContent.trim().slice(0, 12), Math.round(b.left), Math.round(b.top)]; }));
     console.log(vw, JSON.stringify(order));

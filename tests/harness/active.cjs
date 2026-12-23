@@ -7,11 +7,8 @@ eval(src + `
     { name: "1024x768", width: 1024, height: 768, opts: { isMobile: true } },
     { name: "1440x900", width: 1440, height: 900, opts: {} },
   ];
-  const TABS = ["Month", "Transactions", "Budgets", "Reports"];
-  const CLICKS = ["Transactions", "Budgets", "Reports", "Month"];
-  // At 390 the Transactions tab is hidden, so it is left out for that viewport
-  const tabsFor = (vp) => (vp.width < 768 ? TABS.filter((l) => l !== "Transactions") : TABS);
-  const clicksFor = (vp) => CLICKS.filter((l) => tabsFor(vp).includes(l));
+  const TABS = ["Month", "Budgets", "Reports"];
+  const CLICKS = ["Budgets", "Reports", "Month"];
   const pageErrors = [];
   const results = [];
   const browser = await chromium.launch({ executablePath: EXE });
@@ -52,11 +49,11 @@ eval(src + `
     const { context, page } = await newPage(vp);
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(800);
-    for (const label of clicksFor(vp)) {
+    for (const label of CLICKS) {
       await page.locator("nav a", { hasText: label }).first().click();
       await page.waitForTimeout(800);
       console.log(" after click " + label + " url=" + page.url().replace(BASE, ""));
-      results.push(printTabs(await tabState(page, tabsFor(vp))));
+      results.push(printTabs(await tabState(page, TABS)));
     }
 
     if (vp.name === "1440x900") {

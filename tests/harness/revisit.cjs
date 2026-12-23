@@ -11,7 +11,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
 
   // 1. Fill the cache: one normal visit to each page
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
-  for (const label of ["Transactions", "Budgets", "Reports", "Settings"]) {
+  for (const label of ["Budgets", "Reports", "Settings"]) {
     await nav(label).click();
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1000);
@@ -24,13 +24,13 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
 
   // 3. Revisit each page; read state 300ms after the click
   const checks = {
-    Transactions: { content: 'text=Gaji bulanan >> visible=true' },
+    Month: { content: 'text=Gaji bulanan >> visible=true' },
     Budgets: { content: 'button:visible >> text=Delete' },
     Reports: { content: '.apexcharts-canvas:visible' },
     Settings: { content: 'h2:visible >> text=Invested assets' },
   };
   const results = [];
-  for (const label of ["Transactions", "Budgets", "Reports", "Settings"]) {
+  for (const label of ["Month", "Budgets", "Reports", "Settings"]) {
     await nav(label).click();
     await page.waitForTimeout(300);
     const loadingText = await page.locator("p:visible").filter({ hasText: /^Loading$/ }).count();

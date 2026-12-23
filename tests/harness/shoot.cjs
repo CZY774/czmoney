@@ -31,7 +31,7 @@ const DEVICES = {
   1920: [1920, 1080, false],
 };
 const widths = (process.argv[3] || Object.keys(DEVICES).join(",")).split(",").map(Number);
-const AUTH_PAGES = ["/", "/transactions", "/budgets", "/reports", "/settings"];
+const AUTH_PAGES = ["/", "/budgets", "/reports", "/settings"];
 const ANON_PAGES = ["/", "/auth/login", "/auth/register", "/auth/forgot-password"];
 const pageFilter = process.argv[4] ? process.argv[4].split(",") : null;
 
@@ -150,6 +150,10 @@ async function mock(context) {
     if (method !== "GET" && method !== "HEAD") return json(route, single ? {} : [], 201);
     const table = p.replace("/rest/v1/", "");
     let rows = { transactions, categories: cats, budgets, profiles: [profile], investment_snapshots: snapshots }[table] || [];
+    if (table === "transactions") for (const range of url.searchParams.getAll("txn_date")) {
+      const [op, date] = [range.slice(0, 3), range.slice(4)];
+      rows = rows.filter((t) => (op === "gte" ? t.txn_date >= date : t.txn_date <= date));
+    }
     if (table === "categories" && url.searchParams.get("type") === "eq.expense") rows = rows.filter((c) => c.type === "expense");
     if (table === "budgets" && url.searchParams.get("select") === "id") rows = rows.slice(0, 1);
     if (method === "HEAD") return route.fulfill({ status: 200, headers: { "content-range": `0-${rows.length - 1}/${rows.length}`, "access-control-allow-origin": "*", "access-control-expose-headers": "content-range" } });

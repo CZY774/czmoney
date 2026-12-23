@@ -7,6 +7,8 @@
   import { toast } from "$lib/stores/toast";
   import CategoryChart from "$lib/components/CategoryChart.svelte";
   import CategoryTrendsChart from "$lib/components/CategoryTrendsChart.svelte";
+  import MonthTargets from "$lib/components/MonthTargets.svelte";
+  import SmartInsights from "$lib/components/SmartInsights.svelte";
   import { localMonthString } from "$lib/utils/localDate";
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
   import {
@@ -600,10 +602,16 @@
       </dl>
     </section>
 
+    <!-- Targets and insights are about today, so they show for this month only -->
+    {#if selectedMonth === localMonthString()}
+      <MonthTargets />
+      <div class="border-t border-border pt-5"><SmartInsights /></div>
+    {/if}
+
     <!-- AI summary -->
     <section aria-labelledby="h-ai" class="border-t border-border pt-5">
       <div class="flex flex-wrap items-baseline justify-between gap-3 pb-4">
-        <h2 id="h-ai" class="text-[15px] font-semibold">AI insights</h2>
+        <h2 id="h-ai" class="text-[15px] font-semibold">AI summary</h2>
         <button
           type="button"
           on:click={() => generateAISummary(true)}

@@ -14,7 +14,7 @@ export function clearStaleCache() {
 export function preloadCriticalData() {
   // Preload critical routes when app starts
   if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-    const criticalRoutes = ["/transactions", "/reports", "/settings"];
+    const criticalRoutes = ["/", "/reports", "/settings"];
     criticalRoutes.forEach((route) => {
       fetch(route, { method: "HEAD" }).catch(() => {});
     });

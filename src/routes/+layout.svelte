@@ -24,6 +24,7 @@
   import { toast } from "$lib/stores/toast";
   import { requestAddTransaction } from "$lib/stores/addTransaction";
   import { clearPageCache } from "$lib/stores/pageCache";
+  import { clearStoredMonths } from "$lib/services/monthData";
   import { injectAnalytics } from "@vercel/analytics/sveltekit";
 
   injectAnalytics();
@@ -185,7 +186,10 @@
 
           // Every sign-out path (layout, Settings, idle timeout, password reset)
           // ends here, so cached pages of the old session are dropped once
-          if (event === "SIGNED_OUT") clearPageCache();
+          if (event === "SIGNED_OUT") {
+            clearPageCache();
+            void clearStoredMonths();
+          }
 
           // Redirect to reset password page on PASSWORD_RECOVERY event
           if (event === "PASSWORD_RECOVERY") {
@@ -397,16 +401,6 @@
         /></symbol
       >
       <symbol
-        id="i-list"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13" /></symbol
-      >
-      <symbol
         id="i-plus"
         viewBox="0 0 24 24"
         fill="none"
@@ -531,30 +525,12 @@
           href={resolve("/")}
           data-sveltekit-preload-data
           aria-current={isActive("/") ? "page" : undefined}
-          class="{tabClass} {isActive('/')
-            ? tabCurrent
-            : isActive('/transactions')
-              ? 'is-current text-foreground md:text-ink-3 md:hover:text-foreground'
-              : tabOther}"
+          class="{tabClass} {isActive('/') ? tabCurrent : tabOther}"
         >
           <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
             ><use href="#i-dash" /></svg
           >
           <span>Month</span>
-        </a>
-        <!-- Phones reach this page from Month; the two merge in the next phase -->
-        <a
-          href={resolve("/transactions")}
-          data-sveltekit-preload-data
-          aria-current={isActive("/transactions") ? "page" : undefined}
-          class="max-md:hidden {tabClass} {isActive('/transactions')
-            ? tabCurrent
-            : tabOther}"
-        >
-          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
-            ><use href="#i-list" /></svg
-          >
-          <span>Transactions</span>
         </a>
         <a
           href={resolve("/budgets")}
@@ -579,7 +555,7 @@
           <span>Reports</span>
         </a>
         <a
-          href={resolve("/transactions")}
+          href={resolve("/")}
           on:click={requestAddTransaction}
           aria-label="Add transaction"
           class="flex w-21 flex-none items-center justify-center bg-primary pb-[env(safe-area-inset-bottom,0px)] text-primary-foreground hover:bg-primary/85 max-md:ml-auto max-[20rem]:w-15 md:order-first md:mx-2 md:my-4 md:h-12 md:w-auto md:self-stretch md:rounded-xl md:pb-0 md:active:scale-95 wide:mx-0 wide:mt-5 wide:mb-4 wide:gap-2 wide:text-sm wide:font-semibold"

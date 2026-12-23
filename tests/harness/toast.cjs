@@ -196,7 +196,7 @@ async function main() {
   await sleep(300);
 
   // h. adding a transaction online logs no toast, and the new row flashes
-  await page.goto(BASE + "/transactions", { waitUntil: "networkidle", timeout: 30000 });
+  await page.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 });
   await sleep(800);
   await page.locator('a[aria-label="Add transaction"]').first().click();
   await page.locator("#txn-amount").waitFor({ state: "visible", timeout: 10000 });
@@ -208,7 +208,7 @@ async function main() {
   check("h adding online logs no toast (window.__toasts empty)", logged.length === 0, JSON.stringify(logged.map((x) => x.text)));
   const rowAnims = await page.locator("li", { hasText: "Toast check item" }).first().evaluate((el) => el.getAnimations().map((a) => a.animationName));
   check("h new row has a running animation at 100ms", rowAnims.length > 0 && rowAnims.some((n) => /fresh-glow/.test(n)), JSON.stringify(rowAnims));
-  check("h no page errors on /transactions", m.errors.length === 0, JSON.stringify(m.errors));
+  check("h no page errors on Month", m.errors.length === 0, JSON.stringify(m.errors));
   await m.context.close();
 
   // i. screenshots at 390: success, warning, error (two lines), and one frame mid-draw

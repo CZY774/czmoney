@@ -21,12 +21,12 @@ eval(src + `
     await context.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); localStorage.setItem("checklist_dismissed", "true"); } catch {} }, [STORAGE_KEY, JSON.stringify(session)]);
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(width + " " + e.message));
-    await page.goto(BASE + "/", { waitUntil: "networkidle" });
-    const balance = page.locator('section[aria-labelledby="h-balance"]');
-    await balance.waitFor();
+    await page.goto(BASE + "/reports", { waitUntil: "networkidle" });
+    const targets = page.locator('section[aria-labelledby="h-targets"]');
+    await targets.waitFor();
     console.log("== " + width + "px");
-    await page.locator('section[aria-labelledby="h-balance"] dl > div').first().waitFor();
-    const rowHeights = await page.locator('section[aria-labelledby="h-balance"] dl > div').evaluateAll((rows) =>
+    await page.locator('section[aria-labelledby="h-targets"] dl > div').first().waitFor();
+    const rowHeights = await page.locator('section[aria-labelledby="h-targets"] dl > div').evaluateAll((rows) =>
       rows.map((r) => ({ label: r.querySelector("dt").textContent.trim(), height: Math.round(r.getBoundingClientRect().height) })),
     );
     for (const r of rowHeights) console.log("  row height before open:", r.label, r.height + "px");
@@ -47,7 +47,7 @@ eval(src + `
       console.log("  note:", noteText);
       console.log("  label and amount on same line:", sameLine);
     }
-    await balance.screenshot({ path: "out/info_" + width + ".png" });
+    await targets.screenshot({ path: "out/info_" + width + ".png" });
     console.log("  screenshot: out/info_" + width + ".png (both open)");
     for (const [label, id] of notes) {
       const btn = page.locator('button[aria-label="' + label + '"]');

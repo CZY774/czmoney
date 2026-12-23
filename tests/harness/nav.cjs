@@ -11,7 +11,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   await page.waitForTimeout(800);
   const hits = [];
   page.on("request", (r) => { if (r.url().includes("__data.json")) hits.push(new URL(r.url()).pathname + new URL(r.url()).search); });
-  for (const label of ["Transactions", "Budgets", "Reports", "Month"]) {
+  for (const label of ["Budgets", "Reports", "Month"]) {
     const before = hits.length;
     await page.locator("nav a", { hasText: label }).first().click();
     await page.waitForTimeout(1200);

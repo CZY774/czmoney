@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 import { generateIdempotencyKey } from "$lib/utils/idempotency";
 import { logError } from "./errorHandler";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { applySavedRow, removeSavedRow, type MonthRow } from "./monthData";
 
 // "network": no usable answer. The request threw or timed out, the session
 // could not be refreshed for a network reason, or a gateway answered 502, 503 or 504.
@@ -142,6 +143,21 @@ async function sendPending(
   }
 }
 
+// Puts a sent item into the stored months before it leaves the queue, so the
+// transaction does not drop out of the list in between
+async function storeSent(pending: PendingTransaction, response: Response) {
+  try {
+    if (pending.action === "delete") {
+      await removeSavedRow(String(pending.data.id));
+      return;
+    }
+    const { data } = (await response.json()) as { data?: MonthRow };
+    if (data?.id) await applySavedRow(data);
+  } catch {
+    // The next read of the month brings the row
+  }
+}
+
 // "gone": the item was discarded while the run was going, so it is not counted
 type Outcome = "synced" | "gone" | FailureKind;
 
@@ -182,6 +198,7 @@ async function syncOne(key: string): Promise<Outcome> {
     }
 
     if (response.ok) {
+      await storeSent(pending, response);
       await del(key);
       return "synced";
     }
@@ -302,17 +319,8 @@ export async function getSyncStatus() {
   };
 }
 
-// Cache transactions for offline viewing
-export async function cacheTransactions(
-  transactions: Array<Record<string, unknown>>,
-) {
-  await set("cached_transactions", {
-    data: transactions,
-    timestamp: Date.now(),
-  });
-}
-
-// Clear all caches (called after mutations)
+// Called after mutations: tells open pages to read again. The two keys are left
+// over from before months were stored per user (monthData.ts); nothing writes them now
 export async function clearTransactionCache() {
   await del("cached_transactions");
   await del("cached_dashboard");

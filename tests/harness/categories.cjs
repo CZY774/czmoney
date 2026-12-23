@@ -40,11 +40,20 @@ eval(src + `
 
   // a. Online mount: exactly one categories request
   phase = "mount";
-  await page.goto(BASE + "/transactions", { waitUntil: "networkidle" });
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
   await sleep(1000);
   const mountCount = categoryRequests.mount || 0;
-  console.log("a. categories requests during /transactions mount (online):", mountCount);
+  console.log("a. categories requests during Month mount (online):", mountCount);
   check("a categories requests on mount == 1", mountCount === 1);
+
+  // The dev server cannot send route chunks offline, so Budgets is opened once online
+  phase = "warm";
+  await page.locator("nav a", { hasText: "Budgets" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/budgets", { timeout: 10000 });
+  await sleep(800);
+  await page.locator("nav a", { hasText: "Month" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
+  await sleep(800);
 
   // b. Offline, with the categories network path failing
   offline = true;
@@ -58,11 +67,11 @@ eval(src + `
   console.log("b. direct categories fetch while offline:", probe, "| aborted by route:", probeAborted);
   check("b categories network path aborted offline", probeAborted && probe.startsWith("failed"));
 
-  // c. Client-side navigate away, then "+" remounts /transactions offline
+  // c. Client-side navigate away, then "+" remounts Month offline
   phase = "remount";
   const abortedAtRemount = abortedWhileOffline;
-  await page.locator("nav a", { hasText: "Month" }).first().click();
-  await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
+  await page.locator("nav a", { hasText: "Budgets" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/budgets", { timeout: 10000 });
   await sleep(800);
   await page.locator('a[aria-label="Add transaction"]').first().click();
   await page.locator("#txn-amount").waitFor({ state: "visible", timeout: 10000 });

@@ -352,20 +352,26 @@ eval(src + `
   {
     const { context, page, api } = await newCase();
     api.mode = "ok";
-    await openAdd(page);
+    // The dev server cannot send route chunks offline, so Budgets is opened once online
+    await page.goto(BASE + "/budgets", { waitUntil: "networkidle" });
+    await page.locator('a[aria-label="Add transaction"]').first().click();
+    await page.locator("#txn-amount").waitFor({ state: "visible", timeout: 15000 });
+    await sleep(1000);
     await goOffline(context);
     await submit(page, "Flaky item K");
     await shown(page, "Saved on this device");
+    await page.locator("nav a", { hasText: "Budgets" }).first().click();
+    await page.waitForURL((u) => u.pathname === "/budgets", { timeout: 10000 });
+    await sleep(800);
     await page.locator("nav a", { hasText: "Month" }).first().click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
-    await sleep(800);
-    await page.locator('a[aria-label="Add transaction"]').first().click();
-    await page.waitForURL((u) => u.pathname === "/transactions", { timeout: 10000 });
     const rowK = page.locator("li", { hasText: "Flaky item K" });
     await rowK.first().waitFor({ state: "visible", timeout: 10000 }).catch(() => undefined);
     await sleep(800);
     const rowsOffline = await rowCount(page, "Flaky item K");
     const meta = rowsOffline ? await rowK.first().innerText() : "";
+    // The row's own button opens its category and actions
+    await rowK.getByRole("button").first().click();
     const editN = await rowK.getByRole("button", { name: "Edit", exact: true }).count();
     const deleteN = await rowK.getByRole("button", { name: "Delete", exact: true }).count();
     check("k offline reload: row listed once with Not synced", rowsOffline === 1 && meta.indexOf("Not synced") !== -1, "rows=" + rowsOffline + " text=" + JSON.stringify(meta.slice(0, 120)));
@@ -399,7 +405,7 @@ eval(src + `
   }
 
   // m. The Supabase read fails while the queue keeps retrying: the rows on screen stay,
-  // and a revisit still shows the full list from the page cache
+  // and a revisit still shows the full list from the stored month
   {
     const { context, page, api } = await newCase();
     let dbMode = "ok";
@@ -409,7 +415,7 @@ eval(src + `
       return route.fallback();
     });
     api.mode = "ok";
-    await page.goto(BASE + "/transactions", { waitUntil: "networkidle" });
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await sleep(1500);
     const fixtureRows = await page.locator("section li").count();
     await page.locator('a[aria-label="Add transaction"]').first().click();
@@ -431,16 +437,16 @@ eval(src + `
     check("m fixture rows still listed after the failed read, plus the Not synced row", afterRows === fixtureRows + 1 && notSynced === 1, "fixtureRows=" + fixtureRows + " rowsNow=" + afterRows + " notSynced=" + notSynced + " queued=" + queuedBefore);
 
     dbMode = "ok";
+    await page.locator("nav a", { hasText: "Budgets" }).first().click();
+    await page.waitForURL((u) => u.pathname === "/budgets", { timeout: 10000 });
+    await sleep(500);
+    // Hold the read open so only the stored month can fill the list on this visit
+    dbMode = "hang";
     await page.locator("nav a", { hasText: "Month" }).first().click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
-    await sleep(500);
-    // Hold the read open so only the page cache can fill the list on this visit
-    dbMode = "hang";
-    await page.locator("main a", { hasText: "All transactions" }).first().click();
-    await page.waitForURL((u) => u.pathname === "/transactions", { timeout: 10000 });
     await sleep(1000);
     const revisitRows = await page.locator("section li").count();
-    check("m revisit shows the full list from the page cache", revisitRows === fixtureRows + 1, "revisitRows=" + revisitRows + " fixtureRows=" + fixtureRows);
+    check("m revisit shows the full list from the stored month", revisitRows === fixtureRows + 1, "revisitRows=" + revisitRows + " fixtureRows=" + fixtureRows);
     await context.close();
   }
 
