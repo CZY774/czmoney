@@ -13,7 +13,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Tailwind CSS 4
 - Supabase Auth and PostgreSQL
 - ApexCharts (Reports only; the dashboard uses plain CSS bars)
-- Self-hosted IBM Plex Sans and IBM Plex Mono (`static/fonts/`, latin subset)
+- Self-hosted variable fonts: Mona Sans for text, Anybody for display type (`static/fonts/`, latin subset)
 - Google Gemini API
 - IndexedDB through `idb-keyval`
 - Upstash Redis for optional server-side rate limiting and idempotency cache
@@ -102,7 +102,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 GEMINI_API_KEY=your-gemini-key
 PUBLIC_APP_NAME=CZmoneY
-PUBLIC_PWA_THEME_COLOR=#0b1221
+PUBLIC_PWA_THEME_COLOR=#000000
 UPSTASH_REDIS_REST_URL=https://your-redis.upstash.io
 UPSTASH_REDIS_REST_TOKEN=your-redis-token
 ```
