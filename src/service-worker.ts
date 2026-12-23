@@ -3,10 +3,10 @@ import { build, files, version } from "$service-worker";
 const CACHE = `cache-${version}`;
 const ASSETS = [...build, ...files];
 
-// Install - cache static assets only
+// Install - cache static assets only. A new version then waits until Refresh is
+// tapped or every tab of the app is closed.
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
-  self.skipWaiting(); // Force activation
 });
 
 // Activate - clean old caches
@@ -43,6 +43,10 @@ self.addEventListener("fetch", (event) => {
 
   // Skip local API calls - always fresh
   if (url.pathname.startsWith("/api/")) return;
+
+  // Files of a newer version are not in this cache. Without this they got the 3
+  // second limit for pages, and a slow line received an error instead of code.
+  if (request.mode !== "navigate" && !ASSETS.includes(url.pathname)) return;
 
   event.respondWith(
     caches.open(CACHE).then((cache) => {

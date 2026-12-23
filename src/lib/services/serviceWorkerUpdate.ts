@@ -3,13 +3,30 @@ import { toast } from "$lib/stores/toast";
 export function registerServiceWorkerUpdateHandler() {
   if (!("serviceWorker" in navigator)) return () => {};
 
+  // Only a tap on Refresh reloads the page. A worker also takes control on a
+  // first visit, and a reload there empties a form someone is filling in.
+  let refreshAsked = false;
+
+  const offerRefresh = (worker: ServiceWorker) => {
+    toast.info("Update ready", "New Version", {
+      label: "Refresh",
+      callback: () => {
+        // Refresh in another tab has already let it take over
+        if (worker.state === "activated") {
+          window.location.reload();
+          return;
+        }
+        refreshAsked = true;
+        worker.postMessage({ type: "SKIP_WAITING" });
+      },
+    });
+  };
+
   navigator.serviceWorker
     .register("/service-worker.js")
     .then((registration) => {
       if (registration.waiting && navigator.serviceWorker.controller) {
-        showUpdateNotification(() =>
-          registration.waiting?.postMessage({ type: "SKIP_WAITING" }),
-        );
+        offerRefresh(registration.waiting);
       }
 
       registration.addEventListener("updatefound", () => {
@@ -21,19 +38,16 @@ export function registerServiceWorkerUpdateHandler() {
             newWorker.state === "installed" &&
             navigator.serviceWorker.controller
           ) {
-            showUpdateNotification(() =>
-              newWorker.postMessage({ type: "SKIP_WAITING" }),
-            );
+            offerRefresh(newWorker);
           }
         });
       });
     })
     .catch(() => {});
 
-  let refreshing = false;
   const handleControllerChange = () => {
-    if (refreshing) return;
-    refreshing = true;
+    if (!refreshAsked) return;
+    refreshAsked = false;
     window.location.reload();
   };
 
@@ -48,11 +62,4 @@ export function registerServiceWorkerUpdateHandler() {
       handleControllerChange,
     );
   };
-}
-
-function showUpdateNotification(refresh: () => void) {
-  toast.info("Update ready", "New Version", {
-    label: "Refresh",
-    callback: refresh,
-  });
 }
