@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from "svelte";
-  import { isAuthRetryableFetchError } from "@supabase/supabase-js";
-  import { supabase } from "$lib/services/supabase";
+  import { supabase, getAccessToken } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
   import { toast } from "$lib/stores/toast";
@@ -137,13 +136,11 @@
       }
 
       // Online - save to API in background
-      const { data: session, error: sessionError } =
-        await supabase.auth.getSession();
-      const token = session.session?.access_token;
+      const { token, unreachable } = await getAccessToken();
 
       if (!token) {
-        // A refresh that failed on the network keeps the stored session: queue it
-        if (isAuthRetryableFetchError(sessionError)) {
+        // The session could not be refreshed for a network reason: queue it
+        if (unreachable) {
           await queueTransaction(
             action,
             transactionData,

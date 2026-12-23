@@ -1,4 +1,8 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  createClient,
+  isAuthRetryableFetchError,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { browser } from "$app/environment";
 import type { Transaction, Category, Profile } from "$lib/types";
 
@@ -31,6 +35,34 @@ export const supabase: SupabaseClient = createClient(
 export async function getSession() {
   if (!browser) return { data: { session: null } };
   return await supabase.auth.getSession();
+}
+
+const TOKEN_TIMEOUT_MS = 5000;
+
+/**
+ * The access token for a request to /api. With an expired session and no answer
+ * from the auth server, supabase-js retries for about 25 seconds, and its
+ * realtime heartbeat asks for the session every 25 seconds in the same queue, so
+ * the wait may never end. After 5 seconds this answers "unreachable" instead.
+ */
+export async function getAccessToken(): Promise<{
+  token: string | null;
+  unreachable: boolean;
+}> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS);
+  });
+  try {
+    const result = await Promise.race([supabase.auth.getSession(), timeout]);
+    if (!result) return { token: null, unreachable: true };
+    return {
+      token: result.data.session?.access_token ?? null,
+      unreachable: isAuthRetryableFetchError(result.error),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function signUp(email: string, password: string) {

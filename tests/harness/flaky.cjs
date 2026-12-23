@@ -113,6 +113,12 @@ eval(src + `
   };
   const rowCount = (page, description) => page.getByText(description, { exact: true }).count();
   const goOffline = async (context) => { await context.setOffline(true); await sleep(800); };
+  const expireSession = (page) => page.evaluate(() => {
+    const k = "sb-vtrbewfceeihzhmuwxeh-auth-token";
+    const v = JSON.parse(localStorage.getItem(k));
+    v.expires_at = Math.floor(Date.now() / 1000) - 60;
+    localStorage.setItem(k, JSON.stringify(v));
+  });
 
   // a. Online, the request fails at the network level
   {
@@ -245,17 +251,12 @@ eval(src + `
   {
     const { context, page, api } = await newCase();
     await openAdd(page);
-    await page.evaluate(() => {
-      const k = "sb-vtrbewfceeihzhmuwxeh-auth-token";
-      const v = JSON.parse(localStorage.getItem(k));
-      v.expires_at = Math.floor(Date.now() / 1000) - 60;
-      localStorage.setItem(k, JSON.stringify(v));
-    });
+    await expireSession(page);
     api.authMode = "abort";
     api.mode = "ok";
     await submit(page, "Flaky item G");
-    // auth-js retries the refresh internally for about 25s before it reports the network error
-    const saved = await shown(page, "Saved on this device", 45000);
+    // The app stops waiting for the session after 5s
+    const saved = await shown(page, "Saved on this device", 8000);
     await sleep(500);
     const q = await queueItems(page);
     const errs = await toastCount(page, "Failed to save");
@@ -270,6 +271,33 @@ eval(src + `
     await sleep(500);
     const sent = postsOf(api, before);
     check("g refresh works: timer retry POST uses the queued Idempotency-Key", synced && sent.length === 1 && q.length === 1 && sent[0].key === q[0].key, "posts=" + sent.length);
+    await context.close();
+  }
+
+  // g2. The same on a page that has been open for a while, where the realtime heartbeat asks for the
+  // session too: a save, a timer retry and a delete each stop waiting after 5s
+  {
+    const { context, page, api } = await newCase();
+    await openAdd(page);
+    await page.clock.fastForward(20000);
+    await sleep(500);
+    await expireSession(page);
+    api.authMode = "abort";
+    await submit(page, "Flaky item G2");
+    const saved = await shown(page, "Saved on this device", 8000);
+    await sleep(500);
+    const q = await queueItems(page);
+    check("g2 page open for a while: saved on this device within 8s", saved && q.length === 1 && q[0].lastFailure === "network", JSON.stringify(q.map((x) => ({ lastFailure: x.lastFailure, retryCount: x.retryCount }))));
+    await page.clock.fastForward(16000);
+    await sleep(7000);
+    const q2 = await queueItems(page);
+    check("g2 timer retry while unreachable: item kept and counted as tried", q2.length === 1 && q2[0].lastFailure === "network" && q2[0].retryCount >= 1, JSON.stringify(q2.map((x) => ({ lastFailure: x.lastFailure, retryCount: x.retryCount }))));
+    await page.getByRole("button", { name: /^Sepatu/ }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    const failed = await shown(page, "Failed to delete transaction", 8000);
+    await sleep(500);
+    check("g2 delete while unreachable: error toast and the row is back", failed && (await rowCount(page, "Sepatu")) === 1);
     await context.close();
   }
 

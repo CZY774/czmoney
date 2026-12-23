@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { supabase } from "$lib/services/supabase";
+  import { supabase, getAccessToken } from "$lib/services/supabase";
   import { realtimeManager } from "$lib/services/realtimeManager";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -248,9 +248,11 @@
     local = [...local, change];
 
     try {
-      const { data: session } = await supabase.auth.getSession();
-      const token = session.session?.access_token;
-      if (!token) throw new Error("No auth token");
+      const { token, unreachable } = await getAccessToken();
+      if (!token)
+        throw new Error(
+          unreachable ? "Could not reach the server" : "No auth token",
+        );
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);

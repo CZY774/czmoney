@@ -1,8 +1,7 @@
 import { get, set, del, keys } from "idb-keyval";
-import { supabase } from "./supabase";
+import { getAccessToken } from "./supabase";
 import { generateIdempotencyKey } from "$lib/utils/idempotency";
 import { logError } from "./errorHandler";
-import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { applySavedRow, removeSavedRow, type MonthRow } from "./monthData";
 
 // "network": no usable answer. The request threw or timed out, the session
@@ -168,12 +167,10 @@ async function syncOne(key: string): Promise<Outcome> {
     pending = await get<PendingTransaction>(key);
     if (!pending) return "gone";
 
-    const { data: session, error: sessionError } =
-      await supabase.auth.getSession();
-    const token = session.session?.access_token;
+    const { token, unreachable } = await getAccessToken();
     if (!token) {
       // A refresh that failed on the network keeps the stored session, so try again later
-      if (isAuthRetryableFetchError(sessionError)) {
+      if (unreachable) {
         await recordFailure(
           key,
           pending,
