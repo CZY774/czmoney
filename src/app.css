@@ -79,6 +79,15 @@
   color-scheme: dark;
 }
 
+/* The page behind an open dialog does not scroll. The place of the scrollbar
+   stays reserved, so nothing moves sideways on a PC when a dialog opens. */
+html {
+  scrollbar-gutter: stable;
+}
+html:has([aria-modal="true"]) {
+  overflow: hidden;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);

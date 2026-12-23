@@ -270,7 +270,31 @@ const FORM_DEVICES = [["se-land", 667, 375, true], ["se-port", 375, 667, true], 
     await plus.click();
     await page.waitForTimeout(600);
     const onSamePage = await measure();
-    console.log(name, `${vw}x${vh}`, JSON.stringify({ fromHome, closedAfterCancel: !afterCancel.open, reopenedOnSamePage: onSamePage.open, errors }));
+    // 4. The page behind the open form stays where it is, and scrolls again once the form is closed
+    const cdp = await context.newCDPSession(page);
+    const scrollFrom = async (x, y, distance) => {
+      const before = await page.evaluate(() => Math.round(scrollY));
+      if (mobile) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 12; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - (distance * i) / 12 }] });
+          await page.waitForTimeout(16);
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, distance);
+      }
+      await page.waitForTimeout(500);
+      return (await page.evaluate(() => Math.round(scrollY))) - before;
+    };
+    const title = await page.locator("#txn-form-title").boundingBox();
+    const field = await page.locator("#txn-date").boundingBox();
+    const behindForm = [await scrollFrom(title.x + 40, title.y + 10, 200), await scrollFrom(field.x - 8, field.y + 60, 200), await scrollFrom(field.x - 8, field.y + 60, 200)];
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForTimeout(300);
+    const afterClose = await scrollFrom(vw / 2, vh * 0.12, 80);
+    console.log(name, `${vw}x${vh}`, JSON.stringify({ fromHome, closedAfterCancel: !afterCancel.open, reopenedOnSamePage: onSamePage.open, pageStaysBehindForm: behindForm.every((d) => d === 0), pageScrollsAfterClose: afterClose > 0, scrolled: [...behindForm, afterClose], errors }));
     await context.close();
   }
   await browser.close();
