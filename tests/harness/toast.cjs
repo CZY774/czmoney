@@ -260,9 +260,9 @@ async function main() {
   await sleep(600);
   const de = await d.page.evaluate(() => {
     const t = document.querySelector(".toast").getBoundingClientRect();
-    return { right: innerWidth - t.right, bottom: innerHeight - t.bottom };
+    return { right: document.body.getBoundingClientRect().right - t.right, bottom: innerHeight - t.bottom };
   });
-  check("e 1440: 24px (+-1) from the right edge", Math.abs(de.right - 24) <= 1, "right=" + de.right.toFixed(2));
+  check("e 1440: 24px (+-1) from the right edge of the page", Math.abs(de.right - 24) <= 1, "right=" + de.right.toFixed(2));
   check("e 1440: 24px (+-1) from the bottom edge", Math.abs(de.bottom - 24) <= 1, "bottom=" + de.bottom.toFixed(2));
   await clearToasts(d.page);
   await sleep(300);
