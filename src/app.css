@@ -91,6 +91,31 @@ body {
   white-space: nowrap;
 }
 
+/* Phone tab bar: the current tab is set wide and heavy, the others narrow */
+@media (width < 48rem) {
+  .nav-tab {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-variation-settings:
+      "wdth" 65,
+      "wght" 450;
+    transition:
+      font-variation-settings 0.35s cubic-bezier(0.2, 0.9, 0.2, 1),
+      color 0.2s;
+  }
+  .nav-tab.is-current {
+    font-variation-settings:
+      "wdth" 135,
+      "wght" 850;
+  }
+}
+/* Galaxy Fold cover (280px) */
+@media (width <= 20rem) {
+  .nav-tab {
+    font-size: 14px;
+  }
+}
+
 /* Mobile-first responsive utilities for 320px+ */
 @media (max-width: 640px) {
   h1 {

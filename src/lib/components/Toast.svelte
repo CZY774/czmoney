@@ -117,8 +117,8 @@
     position: fixed;
     left: 12px;
     right: 12px;
-    /* Mobile nav: 1px border + 6px pt + 48px item + 6px pb + safe area, plus 8px */
-    bottom: calc(61px + env(safe-area-inset-bottom, 0px) + 8px);
+    /* Mobile nav: 68px + safe area, plus 8px */
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 8px);
     z-index: 60;
     display: flex;
     flex-direction: column;

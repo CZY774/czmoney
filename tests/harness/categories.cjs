@@ -61,7 +61,7 @@ eval(src + `
   // c. Client-side navigate away, then "+" remounts /transactions offline
   phase = "remount";
   const abortedAtRemount = abortedWhileOffline;
-  await page.locator("nav a", { hasText: "Dashboard" }).first().click();
+  await page.locator("nav a", { hasText: "Month" }).first().click();
   await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
   await sleep(800);
   await page.locator('a[aria-label="Add transaction"]').first().click();

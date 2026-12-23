@@ -23,7 +23,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 
 - User authentication through Supabase.
 - Dashboard for the current month: balance, income and expense, the share of income kept, expense so far this year against the same period last year, savings target progress, spending pace against the day of the month, category breakdown, and recent transactions grouped by day. Figures from the last visit show immediately while fresh numbers load.
-- Navigation: bottom tab bar with a centre add button below 768px, an icon rail from 768px, and a labelled sidebar from 1120px.
+- Navigation: a text tab bar (Month, Budgets, Reports) with an add block at the right edge below 768px, an icon rail from 768px, and a labelled sidebar from 1120px. Below 768px, Transactions opens from "All transactions" on Month or from the add block.
 - Transaction create, update, delete, filtering, search, and pagination.
 - Budget management by expense category.
 - Archived categories: hidden from the add form, while their transactions stay in the list, dashboard and Reports. The Transactions filter still lists them. The Budgets category picker leaves them out, and budgets already set on them stay. There is no archive control in the app; set `categories.archived` in Supabase.

@@ -356,7 +356,7 @@ eval(src + `
     await goOffline(context);
     await submit(page, "Flaky item K");
     await shown(page, "Saved on this device");
-    await page.locator("nav a", { hasText: "Dashboard" }).first().click();
+    await page.locator("nav a", { hasText: "Month" }).first().click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
     await sleep(800);
     await page.locator('a[aria-label="Add transaction"]').first().click();
@@ -431,12 +431,12 @@ eval(src + `
     check("m fixture rows still listed after the failed read, plus the Not synced row", afterRows === fixtureRows + 1 && notSynced === 1, "fixtureRows=" + fixtureRows + " rowsNow=" + afterRows + " notSynced=" + notSynced + " queued=" + queuedBefore);
 
     dbMode = "ok";
-    await page.locator("nav a", { hasText: "Dashboard" }).first().click();
+    await page.locator("nav a", { hasText: "Month" }).first().click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
     await sleep(500);
     // Hold the read open so only the page cache can fill the list on this visit
     dbMode = "hang";
-    await page.locator("nav a", { hasText: "Transactions" }).first().click();
+    await page.locator("main a", { hasText: "All transactions" }).first().click();
     await page.waitForURL((u) => u.pathname === "/transactions", { timeout: 10000 });
     await sleep(1000);
     const revisitRows = await page.locator("section li").count();

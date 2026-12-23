@@ -44,7 +44,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   }
 
   // 4. Typing during the delay is not overwritten when the profile response arrives
-  await nav("Dashboard").click();
+  await nav("Month").click();
   await page.waitForTimeout(300);
   await nav("Settings").click();
   const input = page.locator("#full-name");

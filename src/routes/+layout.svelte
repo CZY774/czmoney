@@ -336,6 +336,14 @@
     return (path: string) => current === path;
   }
 
+  // Shared by the four tabs: plain words on phones, icon with label from md, labelled row from wide
+  const tabClass =
+    "nav-tab flex items-center pr-[18px] pb-[env(safe-area-inset-bottom,0px)] leading-none max-[20rem]:pr-2.5 md:min-h-14 md:flex-none md:flex-col md:justify-center md:gap-1 md:rounded-lg md:px-1.5 md:pb-0 md:text-[11px] wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm";
+  const tabCurrent =
+    "is-current text-foreground md:text-blue-text wide:bg-primary/15 wide:text-foreground";
+  const tabOther =
+    "text-ink-2 hover:text-foreground md:text-ink-3 md:hover:text-foreground";
+
   function closeSettings() {
     if (cameFromApp) history.back();
     else goto(resolve("/"));
@@ -403,8 +411,8 @@
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="2.25"
-        stroke-linecap="round"
+        stroke-width="2.5"
+        stroke-linecap="square"
         stroke-linejoin="round"><path d="M5 12h14M12 5v14" /></symbol
       >
       <symbol
@@ -502,7 +510,7 @@
 
       <nav
         aria-label="Primary"
-        class="fixed inset-x-0 bottom-0 z-50 flex items-stretch gap-1 border-t border-border bg-background px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] md:sticky md:top-0 md:col-start-1 md:row-start-1 md:h-dvh md:flex-col md:self-start md:border-t-0 md:border-r md:px-1.5 md:py-5 wide:px-4 wide:py-6"
+        class="fixed inset-x-0 bottom-0 z-50 flex h-[calc(68px+env(safe-area-inset-bottom,0px))] items-stretch bg-background pl-4 md:sticky md:top-0 md:col-start-1 md:row-start-1 md:h-dvh md:flex-col md:gap-1 md:self-start md:border-r md:border-border md:px-1.5 md:py-5 wide:px-4 wide:py-6"
       >
         <a
           href={resolve("/")}
@@ -523,73 +531,63 @@
           href={resolve("/")}
           data-sveltekit-preload-data
           aria-current={isActive("/") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
-            '/',
-          )
-            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
-            : 'text-ink-3 hover:text-foreground'}"
+          class="{tabClass} {isActive('/')
+            ? tabCurrent
+            : isActive('/transactions')
+              ? 'is-current text-foreground md:text-ink-3 md:hover:text-foreground'
+              : tabOther}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"
+          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
             ><use href="#i-dash" /></svg
           >
-          <!-- Under 320px (Galaxy Fold cover) the labels do not fit; icons only, labels stay for screen readers -->
-          <span class="max-[20rem]:sr-only">Dashboard</span>
+          <span>Month</span>
         </a>
+        <!-- Phones reach this page from Month; the two merge in the next phase -->
         <a
           href={resolve("/transactions")}
           data-sveltekit-preload-data
           aria-current={isActive("/transactions") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
-            '/transactions',
-          )
-            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
-            : 'text-ink-3 hover:text-foreground'}"
+          class="max-md:hidden {tabClass} {isActive('/transactions')
+            ? tabCurrent
+            : tabOther}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"
+          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
             ><use href="#i-list" /></svg
           >
-          <span class="max-[20rem]:sr-only">Transactions</span>
+          <span>Transactions</span>
         </a>
-
-        <a
-          href={resolve("/transactions")}
-          on:click={requestAddTransaction}
-          aria-label="Add transaction"
-          class="flex h-11 w-14 flex-none items-center justify-center self-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/85 active:scale-95 md:order-first md:mx-2 md:my-4 md:h-12 md:w-auto md:self-stretch wide:mx-0 wide:mb-4 wide:mt-5 wide:gap-2 wide:text-sm wide:font-semibold"
-        >
-          <svg class="size-5.5" aria-hidden="true"><use href="#i-plus" /></svg>
-          <span class="hidden wide:inline">Add transaction</span>
-        </a>
-
         <a
           href={resolve("/budgets")}
           data-sveltekit-preload-data
           aria-current={isActive("/budgets") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
-            '/budgets',
-          )
-            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
-            : 'text-ink-3 hover:text-foreground'}"
+          class="{tabClass} {isActive('/budgets') ? tabCurrent : tabOther}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"
+          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
             ><use href="#i-target" /></svg
           >
-          <span class="max-[20rem]:sr-only">Budgets</span>
+          <span>Budgets</span>
         </a>
         <a
           href={resolve("/reports")}
           data-sveltekit-preload-data
           aria-current={isActive("/reports") ? "page" : undefined}
-          class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] leading-none md:flex-none md:min-h-14 wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm {isActive(
-            '/reports',
-          )
-            ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
-            : 'text-ink-3 hover:text-foreground'}"
+          class="{tabClass} {isActive('/reports') ? tabCurrent : tabOther}"
         >
-          <svg class="size-5 flex-none" aria-hidden="true"
+          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
             ><use href="#i-chart" /></svg
           >
-          <span class="max-[20rem]:sr-only">Reports</span>
+          <span>Reports</span>
+        </a>
+        <a
+          href={resolve("/transactions")}
+          on:click={requestAddTransaction}
+          aria-label="Add transaction"
+          class="flex w-21 flex-none items-center justify-center bg-primary pb-[env(safe-area-inset-bottom,0px)] text-primary-foreground hover:bg-primary/85 max-md:ml-auto max-[20rem]:w-15 md:order-first md:mx-2 md:my-4 md:h-12 md:w-auto md:self-stretch md:rounded-xl md:pb-0 md:active:scale-95 wide:mx-0 wide:mt-5 wide:mb-4 wide:gap-2 wide:text-sm wide:font-semibold"
+        >
+          <svg class="size-8.5 md:size-5.5" aria-hidden="true"
+            ><use href="#i-plus" /></svg
+          >
+          <span class="hidden wide:inline">Add transaction</span>
         </a>
 
         <div class="hidden md:mt-auto md:flex md:flex-col md:gap-1">
