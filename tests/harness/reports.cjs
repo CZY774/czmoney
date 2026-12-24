@@ -153,6 +153,30 @@ async function years(browser) {
   await t.context.close();
 }
 
+// From 1024px: the mouse asks, a click chooses
+async function beside(browser) {
+  const t = await open(browser, { width: 1440, height: 900 });
+  const caption = () => t.page.locator(".figures > .caption").first().innerText();
+  const all = await t.figure(), march = YEAR.months.find((m) => m.endsWith("-03") && m !== thisMonth);
+  t.server.summaries.length = 0;
+  await t.letter(march).hover();
+  await sleep(200);
+  check("the mouse on a letter: that month in the figure, the chosen month stays", (await t.figure()) === "Rp " + digits(spentIn(march)) && (await caption()).includes("Spent in March") && (await t.say()).startsWith("March cost") && (await t.title()).startsWith(nameOf(thisMonth)) && (await t.chosen()).startsWith(nameOf(thisMonth)), (await t.figure()) + " " + (await caption()));
+  await t.category("Transport").hover();
+  await sleep(500);
+  check("the mouse on a category: its figure and its year", (await t.figure()) === "Rp " + digits(spentIn(thisMonth, "Transport")) && like(await t.heights(), YEAR.months.map((m) => spentIn(m, "Transport"))) && (await t.category("Transport").getAttribute("aria-pressed")) === "false", await t.figure());
+  await t.page.mouse.move(5, 5);
+  await sleep(500);
+  check("away again: what was chosen, and nothing was asked for", (await t.figure()) === all && (await caption()).includes("Spent in " + nameOf(thisMonth)) && t.server.summaries.length === 0 && t.server.years.length === 1);
+  await t.category("Transport").click();
+  await t.page.mouse.move(5, 5);
+  await sleep(300);
+  check("a click keeps the category", (await t.figure()) === "Rp " + digits(spentIn(thisMonth, "Transport")));
+  const box = await t.page.evaluate(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(); return { beside: at(".category").left > at(".letters").right, down: document.documentElement.scrollHeight - innerHeight, letters: Math.round(at(".letters").height), below: at(".say").bottom <= innerHeight }; });
+  check("the categories stand beside the year, on one screen", box.beside && box.down <= 0 && box.below && box.letters > 250, JSON.stringify(box));
+  await t.context.close();
+}
+
 async function noIncome(browser) {
   const only = transactions.filter((x) => x.type === "expense");
   const t = await open(browser, { rows: only, year: (end) => ({ ...yearUpTo(end), income: Array(12).fill(0) }) });
@@ -284,7 +308,7 @@ async function moving(browser) {
   const warm = await browser.newPage();
   for (const path of ["/", "/reports"]) await warm.goto(BASE + path, { waitUntil: "networkidle" });
   await warm.close();
-  const cases = { reading, choosing, categories, years, noIncome, exporting, writing, queued, offline, moving, sizes };
+  const cases = { reading, choosing, categories, years, noIncome, exporting, writing, queued, offline, moving, beside, sizes };
   const names = Object.keys(cases);
   const run = (name) => cases[name](browser).catch((e) => check(name + " stopped", false, e.message.split("\\n")[0]));
   for (let i = 0; i < names.length - 1; i += 4) await Promise.all(names.slice(i, Math.min(i + 4, names.length - 1)).map(run));

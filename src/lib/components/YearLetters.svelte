@@ -19,6 +19,8 @@
 
   const dispatch = createEventDispatcher<{
     pick: { month: string; dragging: boolean };
+    /** The mouse is on this month, "" when it leaves the letters */
+    point: string;
   }>();
 
   // Drawn at one font size and scaled, so a new height costs no layout
@@ -128,6 +130,7 @@
   on:pointermove={onPointerMove}
   on:pointerup={endDrag}
   on:pointercancel={endDrag}
+  on:pointerleave={() => dispatch("point", "")}
   on:keydown={onKeydown}
 >
   {#each letters as { key, letter, spoken, style }, i (i)}
@@ -137,6 +140,8 @@
       aria-pressed={key === selected}
       aria-label={spoken}
       style:--i={i}
+      on:pointerenter={(e) =>
+        e.pointerType === "mouse" && !dragging && dispatch("point", key)}
       on:click={() => onClick(key)}><b {style}>{letter}</b></button
     >
   {/each}
@@ -164,6 +169,12 @@
     touch-action: pan-y;
     transform-origin: 0 100%;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (hover: hover) and (width >= 64rem) {
+    button:hover {
+      color: var(--color-foreground);
+    }
   }
 
   button[aria-pressed="true"] {

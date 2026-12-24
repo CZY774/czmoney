@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
   import MonthPicker from "$lib/components/MonthPicker.svelte";
+  import PageFrame from "$lib/components/PageFrame.svelte";
   import MonthTargets from "$lib/components/MonthTargets.svelte";
   import SmartInsights from "$lib/components/SmartInsights.svelte";
   import YearLetters from "$lib/components/YearLetters.svelte";
@@ -50,6 +51,26 @@
   /** The category the figure and the letters are about, "" for all of them */
   let category = "";
   let top: HTMLElement;
+
+  // From 1024px the figure and the letters are about what is under the mouse
+  let innerWidth = 0;
+  let pointedMonth = "";
+  /** null: the mouse is on none of them. "" is all of them. */
+  let pointedCategory: string | null = null;
+  let quiet = false;
+  $: wide = innerWidth >= 1024;
+
+  async function point(next: { month?: string; category?: string | null }) {
+    const { month: key = "", category: name = null } = next;
+    if (key === pointedMonth && name === pointedCategory) return;
+    if ((key || name !== null) && !wide) return;
+    pointedMonth = key;
+    pointedCategory = name;
+    // The figure changes at once, then rolls again for a click
+    quiet = true;
+    await tick();
+    quiet = pointedMonth !== "" || pointedCategory !== null;
+  }
 
   /* ---- the year on screen: totals from the server, the offline queue on top ---- */
 
@@ -219,19 +240,26 @@
   const amountOf = (total: Totals, name: string) =>
     name ? (total.spent[name] ?? 0) : sum(Object.values(total.spent));
 
-  $: [year, monthNumber] = month.split("-").map(Number);
-  $: monthName = new Date(year, monthNumber - 1, 1).toLocaleDateString(
-    "en-GB",
-    { month: "long" },
-  );
+  const nameOf = (key: string) =>
+    new Date(`${key}-01T00:00:00`).toLocaleDateString("en-GB", {
+      month: "long",
+    });
+
+  $: year = Number(month.slice(0, 4));
+  $: monthName = nameOf(month);
   $: total = totals[months.indexOf(month)] ?? null;
   $: spent = total ? amountOf(total, "") : 0;
-  $: amount = total ? amountOf(total, category) : 0;
-  $: values = totals.map((t) => t && amountOf(t, category));
   $: list = total ? listOf(total, category) : [];
+
+  // What the figure, the letters and the sentence are about
+  $: seenCategory = pointedCategory ?? category;
+  $: seenTotal = totals[months.indexOf(pointedMonth)] ?? total;
+  $: seenMonth = seenTotal === total ? month : pointedMonth;
+  $: amount = seenTotal ? amountOf(seenTotal, seenCategory) : 0;
+  $: values = totals.map((t) => t && amountOf(t, seenCategory));
   $: usual = usualOf(values);
-  $: note = total ? noteOf(amount, usual, month) : "";
-  $: sentence = total ? sentenceOf(total, category, list[0]) : "";
+  $: note = seenTotal ? noteOf(amount, usual, seenMonth) : "";
+  $: sentence = seenTotal ? sentenceOf(seenTotal, seenCategory, seenMonth) : "";
 
   /** The categories of a month, largest first. The chosen one stays in it at 0. */
   function listOf(of: Totals, chosen: string) {
@@ -269,27 +297,28 @@
     return `${Math.abs(off)}% ${off < 0 ? "below" : "above"} your usual ${rupiah(middle)}`;
   }
 
-  function sentenceOf(
-    { income }: Totals,
-    chosen: string,
-    largest: { name: string; value: number } | undefined,
-  ) {
+  function sentenceOf(of: Totals, chosen: string, key: string) {
+    const name = nameOf(key);
+    const cost = amountOf(of, "");
     if (chosen) {
-      return amount
-        ? `${chosen} was ${shareOf(amount, spent)} of what ${monthName} cost.`
-        : `Nothing went to ${chosen} in ${monthName}.`;
+      const part = amountOf(of, chosen);
+      return part
+        ? `${chosen} was ${shareOf(part, cost)} of what ${name} cost.`
+        : `Nothing went to ${chosen} in ${name}.`;
     }
+    const { income } = of;
+    const largest = listOf(of, "")[0];
     const parts: string[] = [];
     if (income > 0)
       parts.push(
-        spent > income
-          ? `${monthName} cost ${rupiah(spent - income)} more than its ${rupiah(income)} income.`
-          : `${monthName} kept ${Math.round((1 - spent / income) * 100)}% of its ${rupiah(income)} income${month === current ? " so far" : ""}, ${rupiah(income - spent)}.`,
+        cost > income
+          ? `${name} cost ${rupiah(cost - income)} more than its ${rupiah(income)} income.`
+          : `${name} kept ${Math.round((1 - cost / income) * 100)}% of its ${rupiah(income)} income${key === current ? " so far" : ""}, ${rupiah(income - cost)}.`,
       );
     parts.push(
       largest
         ? `${largest.name} took the most, ${rupiah(largest.value)}.`
-        : `Nothing spent in ${monthName}.`,
+        : `Nothing spent in ${name}.`,
     );
     return parts.join(" ");
   }
@@ -536,55 +565,50 @@
   <title>Reports - CZmoneY</title>
 </svelte:head>
 
-<div
-  class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
->
-  <section
-    bind:this={top}
-    class="min-w-0 wide:sticky wide:top-[calc(var(--bar)+8px)] wide:self-start"
-    aria-label="{monthName} {year}"
-  >
-    <MonthPicker
-      {month}
-      page="Reports"
-      on:pick={({ detail }) => openMonth(detail)}
+<svelte:window bind:innerWidth />
+
+<PageFrame label="{monthName} {year}" bind:main={top}>
+  <MonthPicker
+    {month}
+    page="Reports"
+    on:pick={({ detail }) => openMonth(detail)}
+  />
+
+  {#if deviceRead && !total && !loading}
+    <p class="max-w-prose py-10 text-ink-2">
+      Couldn't load {monthName}
+      {year}. Check your connection.
+    </p>
+  {:else if deviceRead}
+    <p class="caption truncate">
+      {seenCategory || "Spent"} in {nameOf(seenMonth)}, in Rp
+    </p>
+    <BigFigure
+      class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:h-[clamp(104px,21.5dvh,270px)]"
+      value={total ? digits(amount) : ""}
+      spoken={total ? `Rp ${digits(amount)}` : "Loading"}
+      instant={dragging || quiet}
     />
+    <p class="caption">{note}</p>
+    <YearLetters
+      class="mt-5 h-[clamp(180px,36dvh,310px)] wide:h-auto wide:min-h-0"
+      {months}
+      {values}
+      selected={month}
+      on:point={({ detail }) => point({ month: detail })}
+      on:pick={({ detail }) => {
+        dragging = detail.dragging;
+        openMonth(detail.month);
+      }}
+    />
+    <p class="say">{sentence}</p>
+  {/if}
 
-    {#if deviceRead && !total && !loading}
-      <p class="max-w-prose py-10 text-ink-2">
-        Couldn't load {monthName}
-        {year}. Check your connection.
-      </p>
-    {:else if deviceRead}
-      <p class="caption truncate">
-        {category || "Spent"} in {monthName}, in Rp
-      </p>
-      <BigFigure
-        class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36"
-        value={total ? digits(amount) : ""}
-        spoken={total ? `Rp ${digits(amount)}` : "Loading"}
-        instant={dragging}
-      />
-      <p class="caption">{note}</p>
-      <YearLetters
-        class="mt-5 h-[clamp(180px,36dvh,310px)] wide:h-[clamp(180px,calc(100dvh-var(--bar)-440px),420px)]"
-        {months}
-        {values}
-        selected={month}
-        on:pick={({ detail }) => {
-          dragging = detail.dragging;
-          openMonth(detail.month);
-        }}
-      />
-      <p class="say">{sentence}</p>
-    {/if}
-  </section>
-
-  {#if user && deviceRead && total}
-    <div class="min-w-0">
+  <svelte:fragment slot="side">
+    {#if user && deviceRead && total}
       <section aria-labelledby="h-categories">
         <h2 id="h-categories" class="sr-only">Categories</h2>
-        <ul class="pt-4 wide:pt-0">
+        <ul class="pt-4 wide:pt-2" on:pointerleave={() => point({})}>
           <!-- "" is all of them -->
           {#each [{ name: "", value: spent }, ...list] as { name, value } (name)}
             <li>
@@ -592,6 +616,8 @@
                 type="button"
                 class="category"
                 aria-pressed={category === name}
+                on:pointerenter={(e) =>
+                  e.pointerType === "mouse" && point({ category: name })}
                 on:click={() => pickCategory(name)}
               >
                 <b>{name || "Everything"}</b>
@@ -674,9 +700,9 @@
         <MonthTargets userId={user.id} />
         <SmartInsights userId={user.id} />
       {/if}
-    </div>
-  {/if}
-</div>
+    {/if}
+  </svelte:fragment>
+</PageFrame>
 
 <style>
   .caption {
@@ -692,6 +718,13 @@
     font-size: 20px;
     line-height: 1.35;
     text-wrap: pretty;
+  }
+
+  @media (width >= 64rem) {
+    .say {
+      min-height: 2lh;
+      padding: 18px 0 10px;
+    }
   }
 
   .category {
@@ -752,10 +785,18 @@
   }
 
   /* The widest names, next to an amount of nine digits */
-  @media (width <= 27rem) {
+  @media (width <= 27rem) or (64rem <= width < 90rem) {
     .category[aria-pressed="true"] b {
       font-variation-settings:
         "wdth" 100,
+        "wght" 800;
+    }
+  }
+
+  @media (64rem <= width < 80rem) {
+    .category[aria-pressed="true"] b {
+      font-variation-settings:
+        "wdth" 75,
         "wght" 800;
     }
   }
