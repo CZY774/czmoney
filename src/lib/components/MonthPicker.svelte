@@ -37,7 +37,7 @@
   }
 </script>
 
-<div class="flex items-center justify-between">
+<div class="flex items-center justify-between wide:justify-start">
   <div class="pick">
     <h1>
       {#if page}<span class="sr-only">{page}, </span>{/if}{label}

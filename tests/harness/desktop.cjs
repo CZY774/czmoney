@@ -1,4 +1,4 @@
-// From 1024px: the words across the top and the keys. Pass a folder for screenshots.
+// From 1024px: the words across the top, the keys, and Month on one screen with the mouse. Pass a folder for screenshots.
 // Always the 25th, here and in the browser, so that there are days with expenses before it
 const setDate = (shift) => {
   const Real = Date;
@@ -47,6 +47,8 @@ async function screen(browser, { width = 1440, height = 900, path = "/", reduced
   t.shot = (name) => SHOTS && page.screenshot({ path: SHOTS + "/desktop_" + name + ".png" });
   return t;
 }
+const spentOn = (n) => transactions.filter((x) => x.type === "expense" && Number(x.txn_date.slice(8)) === n).reduce((s, x) => s + x.amount, 0).toLocaleString("id-ID");
+
 async function navigation(browser) {
   const t = await screen(browser);
   const navs = () => t.page.locator('nav[aria-label="Primary"]').count();
@@ -125,15 +127,84 @@ async function keys(browser) {
   await t.context.close();
 }
 
+async function mouse(browser) {
+  const t = await screen(browser, { height: 700 });
+  const whole = await t.figure();
+  const top = () => t.list().evaluate((el) => el.scrollTop);
+  await t.day(10).hover();
+  await sleep(200);
+  const lit = () => t.page.evaluate(() => { const box = document.querySelector(".list").getBoundingClientRect(); const all = [...document.querySelectorAll(".list h3")]; const on = all.filter((h) => !h.classList.contains("dim")); const r = on[0]?.getBoundingClientRect(); return { on: on.map((h) => h.dataset.day).join(), of: all.length, inView: !!r && r.top >= box.top && r.bottom <= box.bottom }; });
+  const l = await lit();
+  check("the mouse on a date: what it cost, and its rows in view", (await t.figure()) === spentOn(10) && (await t.caption()).startsWith("Spent on") && l.on === "10" && l.of > 5 && l.inView && (await top()) > 0, (await t.figure()) + " " + JSON.stringify(l));
+  const colors = await t.page.evaluate(() => [10, 12].map((n) => getComputedStyle(document.querySelectorAll(".calendar button")[n - 1]).color));
+  check("the other dates step back", colors[0] !== colors[1], colors.join(" "));
+  await t.shot("hover");
+  await t.away();
+  check("away again: the month is back, and the list where it was", (await t.figure()) === whole && (await top()) === 0 && (await lit()).on.split(",").length === l.of, await t.figure());
+  await t.page.locator(".list li", { hasText: "Sepatu" }).hover();
+  await sleep(150);
+  check("the mouse on a row lights its date", (await t.page.locator(".calendar button.lit .date").allInnerTexts()).join() === "19" && (await t.figure()) === spentOn(19));
+  await t.away();
+
+  await t.day(21).click();
+  await sleep(300);
+  check("a click keeps the day: only its rows", (await t.figure()) === spentOn(21) && (await t.page.locator(".list li").count()) === transactions.filter((x) => Number(x.txn_date.slice(8)) === 21).length);
+  await t.away();
+  check("also when the mouse has left", (await t.figure()) === spentOn(21));
+  await t.day(21).click();
+  await sleep(900);
+  await t.away();
+  check("a second click brings the month back", (await t.figure()) === whole);
+  const cut = await t.page.evaluate(() => [...document.querySelectorAll(".list li span")].filter((s) => s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflow === "hidden").length);
+  check("no description is cut off, and a day with several expenses has its sum", cut === 0 && (await t.page.locator('.list h3[data-day="21"] span').innerText()) === spentOn(21));
+  await t.page.locator(".list li button").first().click();
+  check("a row still opens with Edit and Delete", (await t.page.locator(".list").getByRole("button", { name: "Edit" }).count()) === 1);
+  await t.context.close();
+}
+
+async function still(browser) {
+  const t = await screen(browser, { reduced: false });
+  await t.day(16).click();
+  await sleep(1200);
+  await t.day(16).click();
+  const seen = [];
+  for (let i = 0; i < 12; i++) { seen.push(await t.caption()); await sleep(50); }
+  check("while the dates move under a still mouse, no other day jumps in", seen.every((c) => !c.startsWith("Spent on")), [...new Set(seen)].join(" | "));
+  await t.context.close();
+}
+
+async function sizes(browser) {
+  const all = [[1024, 768], [1024, 600], [1120, 800], [1366, 650], [1440, 900], [1920, 1080], [2560, 1300]];
+  for (let i = 0; i < all.length; i += 4) await Promise.all(all.slice(i, i + 4).map(async ([width, height]) => {
+    const bad = [];
+    const t = await screen(browser, { width, height });
+    for (const path of ["/", "/budgets", "/reports", "/settings"]) {
+      if (path !== "/") { await t.page.locator('nav a[href="' + path + '"]').click(); await t.page.waitForURL(BASE + path); await t.page.locator(".figure .line").first().waitFor(); await sleep(500); }
+      await t.shot((path.slice(1) || "month") + "_" + width + "x" + height);
+      const o = await t.page.evaluate(() => { const root = document.documentElement; const add = document.querySelector("nav .add").getBoundingClientRect(); const cal = document.querySelector(".calendar"); return { side: root.scrollWidth - root.clientWidth, down: root.scrollHeight - innerHeight, addRight: document.body.getBoundingClientRect().right - add.right, figure: cal && (() => { const line = document.querySelector('.figure .line').getBoundingClientRect(); const row = cal.getBoundingClientRect(); return [Math.round(line.left - row.left), Math.round(row.right - line.right)]; })(), low: [...document.querySelectorAll("nav a, .figures button:not(.calendar button), .list button, .list input, .list select")].filter((e) => e.offsetHeight && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent.trim().slice(0, 12)), calendar: cal && [cal.getBoundingClientRect().bottom, cal.getBoundingClientRect().height, cal.parentElement.getBoundingClientRect().bottom], past: [...document.querySelectorAll("main *")].filter((e) => e.offsetWidth && e.getBoundingClientRect().right > root.clientWidth + 1).length }; });
+      if (o.side > 0 || o.past) bad.push(path + " goes past the side");
+      if (Math.abs(o.addRight) > 1) bad.push(path + " add block " + o.addRight + " from the edge");
+      if (o.low.length) bad.push(path + " low: " + o.low.join(","));
+      if (path === "/" && (Math.abs(o.figure[0]) > 12 || Math.abs(o.figure[1]) > 12)) bad.push("figure " + o.figure.join(" and ") + " from the ends of its line");
+      if (path === "/" && o.down > 0) bad.push("Month scrolls " + o.down);
+      if (path === "/" && (o.calendar[0] > height + 1 || o.calendar[1] < height * 0.35)) bad.push("calendar " + JSON.stringify(o.calendar));
+    }
+    check(width + "x" + height + ": Month on one screen, nothing past the side, everything 44px high", bad.length === 0, bad.join("; "));
+    await t.context.close();
+  }));
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: EXE });
   const warm = await browser.newPage();
   for (const path of ["/", "/reports", "/budgets", "/settings"]) await warm.goto(BASE + path, { waitUntil: "networkidle" });
   await warm.close();
-  const cases = { navigation, moves, keys };
+  const cases = { navigation, moves, keys, mouse, still, sizes };
   const names = process.env.ONLY ? process.env.ONLY.split(",") : Object.keys(cases);
   const run = (name) => cases[name](browser).catch((e) => check(name + " stopped", false, e.message.split("\\n")[0]));
-  await Promise.all(names.map(run));
+  const some = names.filter((name) => name !== "sizes");
+  for (let i = 0; i < some.length; i += 3) await Promise.all(some.slice(i, i + 3).map(run));
+  if (names.includes("sizes")) await run("sizes");
   await browser.close();
   console.log("pageerrors:", JSON.stringify(errors));
   console.log(results.filter(Boolean).length + " of " + results.length);

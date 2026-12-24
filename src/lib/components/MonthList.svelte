@@ -8,6 +8,10 @@
   export let rows: MonthRow[];
   /** Day number, 0 for the whole month */
   export let day = 0;
+  /** The day whose rows stay in the light, 0 for none */
+  export let lit = 0;
+  /** Say which key goes to the search */
+  export let keyboard = false;
   export let loading = false;
   /** Category names by id */
   export let categoryNames: Map<string, string>;
@@ -21,6 +25,8 @@
     add: { from: Element };
     edit: { row: MonthRow; from: Element | null };
     delete: MonthRow;
+    /** The mouse is on the rows of this day, 0 when it leaves them */
+    point: number;
   }>();
 
   let search = "";
@@ -57,6 +63,20 @@
     return all;
   }, []);
 
+  const dayOf = (key: string) => Number(key.slice(8, 10));
+
+  /** What a day with several expenses cost */
+  function costOf(items: MonthRow[]) {
+    const spent = items.filter((row) => row.type === "expense");
+    return spent.length > 1
+      ? digits(spent.reduce((sum, row) => sum + row.amount, 0))
+      : "";
+  }
+
+  function onPointerEnter(event: PointerEvent, date: string) {
+    if (event.pointerType === "mouse") dispatch("point", dayOf(date));
+  }
+
   const dayName = (key: string) =>
     new Date(`${key}T00:00:00`).toLocaleDateString("en-GB", {
       weekday: "short",
@@ -69,13 +89,16 @@
 
 <section aria-label="Transactions">
   {#if !day}
-    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] gap-x-4">
+    <div
+      class="z-10 grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] gap-x-4 bg-background wide:sticky wide:top-0"
+    >
       <input
         id="month-search"
         type="search"
         bind:value={search}
-        placeholder="Search"
+        placeholder={keyboard ? "Search  /" : "Search"}
         aria-label="Search this month"
+        aria-keyshortcuts="/"
         autocomplete="off"
         class="field"
       />
@@ -109,9 +132,21 @@
 
     {#each groups as [date, items] (date)}
       {#if !day}
-        <h3 class="pt-6 pb-1 text-sm text-ink-3">{dayName(date)}</h3>
+        <h3
+          class="flex justify-between pt-6 pb-1 text-sm text-ink-3"
+          class:dim={lit && lit !== dayOf(date)}
+          data-day={dayOf(date)}
+        >
+          {dayName(date)}
+          <span class="hidden wide:inline">{costOf(items)}</span>
+        </h3>
       {/if}
-      <ul class:pt-4={day}>
+      <ul
+        class:pt-4={day}
+        class:dim={!day && lit && lit !== dayOf(date)}
+        on:pointerenter={(event) => onPointerEnter(event, date)}
+        on:pointerleave={() => dispatch("point", 0)}
+      >
         {#each items as row (keyOf(row))}
           {@const key = keyOf(row)}
           {@const open = openKey === key}
@@ -125,7 +160,10 @@
               on:click={() => (openKey = open ? "" : key)}
               class="flex min-h-11 w-full items-baseline gap-4 py-2.5 text-left"
             >
-              <span class="min-w-0 flex-1 {open ? 'break-words' : 'truncate'}"
+              <span
+                class="min-w-0 flex-1 {open
+                  ? 'break-words'
+                  : 'truncate wide:break-words wide:whitespace-normal'}"
                 >{row.description || "No description"}</span
               >
               {#if row.notSynced}
@@ -202,6 +240,15 @@
   .field::placeholder {
     color: var(--color-ink-3);
     opacity: 1;
+  }
+
+  h3,
+  ul {
+    transition: opacity 0.15s;
+  }
+
+  .dim {
+    opacity: 0.35;
   }
 
   .action {

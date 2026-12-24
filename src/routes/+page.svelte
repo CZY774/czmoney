@@ -7,6 +7,7 @@
     getSignedInUser,
   } from "$lib/services/supabase";
   import { realtimeManager } from "$lib/services/realtimeManager";
+  import { browser } from "$app/environment";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
@@ -43,6 +44,9 @@
   import { debounce } from "$lib/utils/perf";
 
   export let data;
+
+  /** Height of the row of weekdays above the calendar */
+  const WEEKDAYS = 18;
 
   let user: { id: string; email?: string } | null = null;
   let loading = true;
@@ -97,6 +101,8 @@
     month = next;
     selected = 0;
     listDay = 0;
+    pointed = 0;
+    listTop = null;
     serverRows = peekMonth(user.id, next) ?? null;
     reading = serverRows === null;
     if (!serverRows) {
@@ -341,11 +347,52 @@
   let listDay = 0;
   let dragging = false;
 
+  // The day under the mouse, in the calendar or in the list
+  let pointed = 0;
+  let quiet = false;
+  // On a wide screen the page stands still and only the list scrolls
+  let innerWidth = 0;
+  let room = 0;
+  let side: HTMLElement;
+  let listTop: number | null = null;
+  $: wide = innerWidth >= 1024;
+  const hovers = browser && matchMedia("(hover: hover)").matches;
+
+  async function pointAt(day: number) {
+    if (day === pointed || (day && !wide)) return;
+    pointed = day;
+    // The figure changes at once, then rolls again for a tap or a save
+    quiet = true;
+    await tick();
+    quiet = pointed > 0;
+  }
+
+  /** The list follows the mouse over the calendar, and goes back when it leaves */
+  function pointInCalendar(day: number) {
+    void pointAt(day);
+    if (!wide || listDay) return;
+    if (!day) {
+      if (listTop !== null) side.scrollTop = listTop;
+      listTop = null;
+      return;
+    }
+    listTop ??= side.scrollTop;
+    const heading = side.querySelector<HTMLElement>(`[data-day="${day}"]`);
+    if (heading)
+      side.scrollTop +=
+        heading.getBoundingClientRect().top -
+        side.getBoundingClientRect().top -
+        side.clientHeight * 0.3;
+  }
+
   function pickDay(day: number, isDragging = false) {
     selected = day;
+    pointed = 0;
     dragging = isDragging;
     if (dragging) return;
     listDay = day;
+    listTop = null;
+    side.scrollTop = 0;
     if (window.scrollY > 0)
       window.scrollTo({ top: 0, behavior: motion() ? "smooth" : "auto" });
   }
@@ -362,8 +409,9 @@
   $: monthName = firstDay.toLocaleDateString("en-GB", { month: "long" });
   $: isCurrent = month === todayKey.slice(0, 7);
 
-  $: view = selected
-    ? describeDay(selected, days, spent)
+  $: seen = pointed || selected;
+  $: view = seen
+    ? describeDay(seen, days, spent)
     : {
         caption: `${isCurrent ? "Balance this month" : `${monthName} balance`}, in Rp`,
         amount: income - spent,
@@ -523,6 +571,8 @@
     "/script>";
 </script>
 
+<svelte:window bind:innerWidth />
+
 <svelte:head>
   <title>{user ? "Month" : "Welcome"} - CZmoneY</title>
   {#if data?.seo}
@@ -542,11 +592,9 @@
     <Landing />
   {/if}
 {:else}
-  <div
-    class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
-  >
+  <div class="month mx-auto max-w-[1040px] wide:max-w-none">
     {#if showChecklist}
-      <div class="pb-8 wide:col-span-2">
+      <div class="checklist pb-8">
         <OnboardingChecklist
           tasks={checklistTasks}
           on:toggle={handleChecklistToggle}
@@ -556,12 +604,12 @@
     {/if}
 
     <!-- relative: the calendar measures its place from the top of this section -->
-    <section class="relative min-w-0" aria-label={monthLabel}>
+    <section class="figures relative min-w-0" aria-label={monthLabel}>
       <MonthPicker {month} on:pick={({ detail }) => openMonth(detail)} />
 
       {#if missing}
         <!-- prettier-ignore -->
-        <p class="max-w-prose py-10 text-ink-2">{monthLabel} is not saved on this device. It shows here once you are online.</p>
+        <p class="across max-w-prose py-10 text-ink-2">{monthLabel} is not saved on this device. It shows here once you are online.</p>
       {:else}
         <div class="caption">
           <p>{view.caption}</p>
@@ -572,42 +620,50 @@
           {/if}
         </div>
         <BigFigure
-          class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36"
+          class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:col-span-full wide:h-[clamp(104px,21.5dvh,270px)]"
           value={reading
             ? ""
             : `${view.amount < 0 ? "−" : ""}${digits(Math.abs(view.amount))}`}
           spoken={reading
             ? "Loading"
             : `${view.amount < 0 ? "minus " : ""}Rp ${digits(Math.abs(view.amount))}`}
-          instant={dragging}
+          instant={dragging || quiet}
         />
-        <div class="caption mb-3.5">
+        <div class="caption across mb-3.5">
           <p>{reading ? "" : view.note}</p>
           {#if view.income > 0 && !reading}
             <p class="text-blue-text">+ Rp {digits(view.income)}</p>
           {/if}
         </div>
-        <MonthCalendar
-          bind:this={calendar}
-          {month}
-          {days}
-          {selected}
-          {todayKey}
-          {growing}
-          on:pick={(e) => pickDay(e.detail.day, e.detail.dragging)}
-        />
+        <div class="across min-h-0" bind:clientHeight={room}>
+          <MonthCalendar
+            bind:this={calendar}
+            {month}
+            {days}
+            {selected}
+            lit={pointed || (wide ? selected : 0)}
+            {todayKey}
+            {growing}
+            height={wide && room ? room - WEEKDAYS : 0}
+            on:pick={(e) => pickDay(e.detail.day, e.detail.dragging)}
+            on:point={(e) => pointInCalendar(e.detail)}
+          />
+        </div>
       {/if}
     </section>
 
-    <div class="min-w-0 pt-5 wide:pt-0">
+    <div class="list min-w-0 pt-5" bind:this={side}>
       {#if !missing || rows.length > 0}
         <MonthList
           rows={shownRows}
           day={listDay}
+          lit={pointed}
+          keyboard={wide && hovers}
           loading={reading}
           {categoryNames}
           {keyOf}
           fresh={freshRows}
+          on:point={(e) => pointAt(e.detail)}
           on:add={(e) => openAddForm(e.detail.from)}
           on:edit={(e) => openEditForm(e.detail.row, e.detail.from)}
           on:delete={(e) => {
@@ -661,6 +717,54 @@
     padding: 12px 0;
     color: var(--color-blue-text);
     font-size: 15px !important;
+  }
+
+  /* One screen: the figure and the calendar fill its height, the list beside
+     them scrolls by itself. Under 530px of height the page scrolls after all. */
+  @media (width >= 64rem) {
+    .month {
+      display: grid;
+      height: max(530px, calc(100dvh - var(--bar)));
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--aside);
+      /* Over the space that the layout keeps around other pages */
+      margin: -8px calc(-1 * var(--gutter)) -56px;
+    }
+
+    .figures {
+      display: grid;
+      grid-row: 1 / -1;
+      grid-template: auto auto auto minmax(0, 1fr) / auto minmax(0, 1fr);
+      /* The boxes of the lowest dates are higher than their ink */
+      overflow: clip;
+      padding: 8px var(--gutter) 12px;
+      border-right: 1px solid var(--color-rule-strong);
+    }
+
+    .figures .caption:not(.across) {
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .across {
+      grid-column: 1 / -1;
+    }
+
+    .checklist {
+      padding: 20px var(--gutter) 12px;
+    }
+
+    .list {
+      grid-row: 2;
+      grid-column: 2;
+      overflow: hidden auto;
+      padding: 0 var(--gutter) 40px;
+      scrollbar-color: var(--color-rule-strong) transparent;
+      scrollbar-width: thin;
+    }
+
+    .checklist {
+      grid-column: 2;
+    }
   }
 
   /* Galaxy Fold cover (280px) */

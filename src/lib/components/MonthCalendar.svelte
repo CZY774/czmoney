@@ -19,6 +19,8 @@
   export let days: Array<{ spent: number; income: number }>;
   /** Day number, 0 for the whole month */
   export let selected = 0;
+  /** The day in the light while the others step back, 0 for none */
+  export let lit = 0;
   /** YYYY-MM-DD */
   export let todayKey: string;
   /** Height in px. Without it the calendar fills what is left of the screen. */
@@ -30,6 +32,8 @@
 
   const dispatch = createEventDispatcher<{
     pick: { day: number; dragging: boolean };
+    /** The mouse is on this day, 0 when it leaves the calendar */
+    point: number;
   }>();
 
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -327,9 +331,18 @@
     dispatch("pick", { day: selected, dragging: false });
   }
 
+  let clickedAt = -Infinity;
+
+  function onPointerEnter(event: PointerEvent, day: number) {
+    if (event.pointerType !== "mouse" || dragging) return;
+    // After a click the dates move under a mouse that stands still
+    if (performance.now() - clickedAt > 700) dispatch("point", day);
+  }
+
   function onClick(day: number) {
     // The click that follows a drag is not a tap
     if (performance.now() - draggedAt < 80) return;
+    clickedAt = performance.now();
     dispatch("pick", { day: day === selected ? 0 : day, dragging: false });
   }
 
@@ -364,6 +377,7 @@
   bind:this={calendar}
   class="calendar"
   class:ready
+  class:spot={lit > 0}
   class:playing={growing || upTo < days.length}
   role="group"
   aria-label="Spending per day, {monthName} {year}"
@@ -371,6 +385,7 @@
   on:pointermove={onPointerMove}
   on:pointerup={endDrag}
   on:pointercancel={endDrag}
+  on:pointerleave={() => dispatch("point", 0)}
   on:keydown={onKeydown}
 >
   {#each cellInfo as cell, i (i)}
@@ -383,6 +398,8 @@
       class:future={cell.future}
       class:none={cell.none}
       class:hot={selected ? cell.day === selected : cell.isToday}
+      class:lit={cell.day === lit}
+      on:pointerenter={(event) => onPointerEnter(event, cell.day)}
       on:click={() => onClick(cell.day)}
       ><span class="date">{cell.day}</span><span
         class="label"
@@ -434,6 +451,18 @@
     color: var(--color-primary);
   }
 
+  .spot button:not([aria-pressed="true"]) {
+    color: var(--color-spent);
+  }
+
+  .spot .future:not([aria-pressed="true"]) {
+    color: var(--color-rule-strong);
+  }
+
+  .spot button.lit {
+    color: var(--color-foreground);
+  }
+
   .date {
     position: absolute;
     top: 0;
@@ -469,7 +498,13 @@
     color: var(--color-blue-text);
   }
 
-  .hot .label {
+  .spot .label,
+  .spot .label.text-blue-text {
+    color: var(--color-ink-3);
+  }
+
+  .hot .label,
+  .spot .lit .label {
     color: var(--color-foreground);
   }
 
