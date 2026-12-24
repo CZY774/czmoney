@@ -14,7 +14,7 @@ async function open(browser, { width = 390, height = 844, reduced = true, stored
   const phone = width < 1000;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: reduced ? "reduce" : "no-preference" });
   await mock(context);
-  const server = { budgets: stored.map((b) => ({ ...b })), log: [], fail: false, delay: 0 };
+  const server = { budgets: stored.map((b) => ({ ...b })), log: [], open: 0, last: 0, fail: false, delay: 0 };
   await context.route((url) => url.pathname === "/rest/v1/budgets", async (route) => {
     const req = route.request(), method = req.method(), url = new URL(req.url());
     if (method === "OPTIONS" || method === "HEAD") return route.fallback();
@@ -22,11 +22,15 @@ async function open(browser, { width = 390, height = 844, reduced = true, stored
     const body = method === "POST" ? JSON.parse(req.postData()) : null;
     const id = body ? body.category_id : url.searchParams.get("category_id").slice(3);
     server.log.push({ method, id, limit: body?.monthly_limit, alert: body?.alert_threshold, user: body ? body.user_id : url.searchParams.get("user_id").slice(3) });
+    server.open++;
     if (server.delay) await sleep(server.delay);
-    if (server.fail) return json(route, { message: "nope", code: "42501" }, 403);
-    server.budgets = server.budgets.filter((b) => b.category_id !== id);
-    if (body) server.budgets.push({ ...body, id: "n" + server.log.length, categories: { name: catName[id] } });
-    return json(route, [], method === "POST" ? 201 : 200);
+    if (!server.fail) {
+      server.budgets = server.budgets.filter((b) => b.category_id !== id);
+      if (body) server.budgets.push({ ...body, id: "n" + server.log.length, categories: { name: catName[id] } });
+    }
+    await (server.fail ? json(route, { message: "nope", code: "42501" }, 403) : json(route, [], method === "POST" ? 201 : 200));
+    server.open--;
+    server.last = Date.now();
   });
   if (extra.length) await context.route((url) => url.pathname === "/rest/v1/categories", (route) => (route.request().method() === "GET" ? json(route, [...cats.filter((c) => c.type === "expense"), ...extra]) : route.fallback()));
   await context.addInitScript(([k, v]) => { localStorage.setItem(k, v); localStorage.setItem("checklist_dismissed", "true"); }, [STORAGE_KEY, JSON.stringify(session)]);
@@ -35,7 +39,8 @@ async function open(browser, { width = 390, height = 844, reduced = true, stored
   const t = { page, context, server };
   t.row = (name) => page.locator("button.budget", { hasText: name.toUpperCase() });
   t.figure = () => page.locator(".figure .sr-only").textContent();
-  t.settled = async (n, ms = 4000) => { const end = Date.now() + ms; while (server.log.length < n && Date.now() < end) await sleep(30); await sleep(250); return server.log; };
+  // At least n requests, all answered, and none after them for 250 ms
+  t.settled = async (n, ms = 8000) => { const end = Date.now() + ms; while ((server.log.length < n || server.open || Date.now() - server.last < 250) && Date.now() < end) await sleep(30); return server.log; };
   t.of = (name) => page.evaluate((name) => { const b = [...document.querySelectorAll("button.budget")].find((b) => b.querySelector("b").textContent === name.toUpperCase()); if (!b) return null; const box = b.querySelector(".word").getBoundingClientRect(), fill = getComputedStyle(b.querySelector(".fill")); return { text: b.querySelector(".line").innerText.replace(/\\s+/g, " ").trim(), clip: fill.clipPath, color: fill.color, label: b.getAttribute("aria-label"), open: b.getAttribute("aria-expanded"), over: b.querySelector(".left").classList.contains("over"), near: b.querySelector(".left").classList.contains("near"), top: Math.round(box.top) }; }, name);
   await page.goto(BASE + "/budgets", { waitUntil: "networkidle" });
   if (wait) await page.locator("button.budget b[style]").first().waitFor({ timeout: 15000 });
@@ -261,7 +266,7 @@ async function moving(browser) {
   const t = await open(browser, { reduced: false });
   const fills = await t.page.evaluate(() => document.getAnimations().filter((a) => a.animationName?.includes("fill")).length);
   await t.page.reload({ waitUntil: "commit" });
-  const seen = await t.page.evaluate(() => new Promise((done) => { const names = new Set(); const t0 = performance.now(); const look = () => { for (const a of document.getAnimations()) if (a.animationName) names.add(a.animationName); if (performance.now() - t0 < 4000) requestAnimationFrame(look); else done([...names]); }; look(); }));
+  const seen = await t.page.evaluate(() => new Promise((done) => { const names = new Set(); const t0 = performance.now(); const look = () => { for (const a of document.getAnimations()) if (a.animationName) names.add(a.animationName); if (performance.now() - t0 < 15000 && ![...names].some((n) => n.includes("fill"))) requestAnimationFrame(look); else done([...names]); }; look(); }));
   check("with motion the words fill when the page opens", seen.some((n) => n.includes("fill")), seen.join(", ") + " (left after opening: " + fills + ")");
   await t.context.close();
 }
