@@ -148,6 +148,8 @@ async function main() {
     await remove();
     t.check("rejected delete: row and figure come back", (await t.rows()) === transactions.length && (await t.figure()) === rp(balanceNow));
     t.api.failDelete = false;
+    // The error stays for 8 seconds and lies over Delete
+    await t.page.locator(".toast").click();
     await t.page.getByRole("button", { name: /^Sepatu/ }).click();
     await remove();
     t.check("delete: row gone, figure follows", (await t.rows()) === transactions.length - 1 && (await t.figure()) === rp(balanceNow + 459000), await t.figure());
