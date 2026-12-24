@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount } from "svelte";
+  import { createEventDispatcher, onMount, tick } from "svelte";
+  import ConfirmDelete from "$lib/components/ConfirmDelete.svelte";
   import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
@@ -9,7 +10,8 @@
   import type { Category } from "$lib/types";
 
   // One transaction on a cobalt screen. It grows out of what was tapped and
-  // shrinks back into it, or into the date a new transaction belongs to.
+  // shrinks back into it, or into the date a new transaction belongs to. On a
+  // wide screen it stands beside the calendar, which stays in use.
 
   type Place = DOMRect | null;
 
@@ -31,6 +33,22 @@
   export let origin: Element | null = null;
   /** Brings a day into view and gives the place of its date */
   export let placeOf: (date: string) => Promise<Place> = async () => null;
+  /** Stands in the right column instead of covering the page */
+  export let beside = false;
+  /** What is typed so far, for the page beside it. Null while it is closed. */
+  export let draft: {
+    id: string;
+    txn_date: string;
+    category_id: string | null;
+    type: string;
+    amount: number;
+    description: string;
+  } | null = null;
+
+  /** For a date that is clicked in the calendar */
+  export function setDate(date: string) {
+    form.txn_date = date;
+  }
 
   const dispatch = createEventDispatcher();
 
@@ -98,6 +116,7 @@
 
   function begin() {
     order = usage;
+    asking = false;
     withPad = !matchMedia("(pointer: fine)").matches;
     form = transaction
       ? {
@@ -109,6 +128,16 @@
         }
       : emptyForm();
   }
+
+  $: draft =
+    isOpen && beside && !closing
+      ? {
+          ...form,
+          id: transaction?.id ?? "draft",
+          category_id: form.category_id || null,
+          amount: Number(form.amount),
+        }
+      : null;
 
   // Archived categories stay hidden, except the one the edited transaction uses
   $: choices = categories
@@ -159,7 +188,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       void cancel();
-    } else if (event.key === "Tab") keepFocus(event);
+    } else if (event.key === "Tab" && !beside) keepFocus(event);
     // Digits count wherever the focus is, except in a field
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target;
@@ -220,6 +249,7 @@
   /* ---- opening and closing ---- */
 
   const EXPO = "cubic-bezier(0.87, 0, 0.13, 1)";
+  const FLIGHT = "cubic-bezier(0.65, 0, 0.2, 1)";
   const WHOLE = "inset(0px 0px 0px 0px)";
   let screen: HTMLElement;
   let closing = false;
@@ -308,8 +338,18 @@
     }
   }
 
+  /** From the right column to a date in the calendar */
+  function flyTo(place: DOMRect) {
+    const from = screen.getBoundingClientRect();
+    return `translate(${place.left - from.left}px, ${place.top - from.top}px) scale(${place.width / from.width}, ${place.height / from.height})`;
+  }
+
   /** Shrinks into a place, then closes. Without one it closes at once. */
-  async function leave(find: () => Place | Promise<Place>, duration: number) {
+  async function leave(
+    find: () => Place | Promise<Place>,
+    duration: number,
+    fly = false,
+  ) {
     if (closing) return;
     closing = true;
     covered = false;
@@ -321,19 +361,39 @@
       );
       await screen
         .animate(
-          { clipPath: [WHOLE, clipTo(place)] },
-          { duration, easing: EXPO, fill: "forwards" },
+          fly
+            ? { transform: ["none", flyTo(place)] }
+            : { clipPath: [WHOLE, clipTo(place)] },
+          { duration, easing: fly ? FLIGHT : EXPO, fill: "forwards" },
         )
         .finished.catch(() => undefined);
     }
     closing = false;
     isOpen = false;
+    dispatch("close");
+    // What it covered cannot take the focus before it is gone
+    await tick();
     if (focusedBefore instanceof HTMLElement)
       focusedBefore.focus({ preventScroll: true });
-    dispatch("close");
   }
 
   const cancel = () => leave(startPlace, 350);
+
+  /* ---- deleting, where the row is covered ---- */
+
+  let asking = false;
+  let remove: HTMLButtonElement | undefined;
+
+  async function keep() {
+    asking = false;
+    await tick();
+    remove?.focus({ preventScroll: true });
+  }
+
+  function confirmDelete() {
+    dispatch("delete", transaction?.id);
+    void cancel();
+  }
 
   /* ---- saving ---- */
 
@@ -397,11 +457,14 @@
           : null,
       };
       dispatch("success", optimisticData);
-      // A new one lands on its date, an edited one goes back to its row
+      // A new one lands on its date, an edited one goes back to its row. Beside
+      // the calendar both land on the date.
       const day = form.txn_date;
+      const onDate = beside || !isEdit;
       void leave(
-        isEdit ? startPlace : async () => (await placeOf(day)) ?? startPlace(),
-        isEdit ? 350 : 550,
+        onDate ? async () => (await placeOf(day)) ?? startPlace() : startPlace,
+        beside ? 460 : onDate ? 550 : 350,
+        beside,
       );
 
       if (isOffline) {
@@ -510,10 +573,11 @@
   <div
     use:open
     class="screen"
+    class:beside
     role="dialog"
-    aria-modal="true"
+    aria-modal={beside ? undefined : "true"}
     aria-labelledby="txn-form-title"
-    data-page={covered ? "blue" : undefined}
+    data-page={covered && !beside ? "blue" : undefined}
     tabindex="-1"
   >
     <form class:with-pad={withPad} on:submit|preventDefault={handleSubmit}>
@@ -535,6 +599,7 @@
             >
           {/each}
         </div>
+        {#if beside && !withPad}<kbd>Esc</kbd>{/if}
         <button type="button" class="icon" aria-label="Close" on:click={cancel}
           ><svg viewBox="0 0 24 24" aria-hidden="true"
             ><path d="m4 4 16 16M20 4 4 20" /></svg
@@ -627,6 +692,26 @@
             ></button
           >
         </div>
+        {#if beside}
+          <p class="hint">Or pick a day in the calendar.</p>
+          {#if transaction}
+            <div class="remove">
+              {#if asking}
+                <ConfirmDelete
+                  what={transaction.description || "this transaction"}
+                  on:yes={confirmDelete}
+                  on:no={keep}
+                />
+              {:else}
+                <button
+                  type="button"
+                  bind:this={remove}
+                  on:click={() => (asking = true)}>Delete</button
+                >
+              {/if}
+            </div>
+          {/if}
+        {/if}
       </div>
 
       <div class="end">
@@ -646,7 +731,8 @@
           </div>
         {/if}
         <button type="submit" class="save" disabled={!form.amount}
-          >{saveLabel}</button
+          >{saveLabel}{#if beside && !withPad && form.amount}<kbd>Enter</kbd
+            >{/if}</button
         >
       </div>
     </form>
@@ -960,33 +1046,86 @@
     row-gap: 0;
   }
 
-  /* PC: the amount on the left, everything else beside it */
-  @media (width >= 60rem) {
-    form:not(.with-pad) {
-      --g: 0px;
-      column-gap: 64px;
-      grid-template:
-        "top top" 96px
-        "amount details" auto
-        "amount end" minmax(0, 1fr) / minmax(0, 7fr) minmax(0, 5fr);
-      padding-inline: max(48px, calc(50vw - 600px));
-    }
+  /* The right column of a wide screen */
+  .beside {
+    left: auto;
+    width: var(--aside);
+    transform-origin: 0 0;
+    scrollbar-color: #fff transparent;
+    scrollbar-width: thin;
+  }
 
-    form:not(.with-pad) .top {
-      padding-right: 0;
-    }
+  .beside form {
+    --g: var(--gutter);
+    grid-template:
+      "top" var(--bar)
+      "amount" clamp(72px, 20dvh, 240px)
+      "details" auto
+      "end" minmax(244px, 1fr) / minmax(0, 1fr);
+    padding-top: 0;
+  }
 
-    form:not(.with-pad) .amount {
-      height: min(46dvh, 420px);
-    }
+  .beside form:not(.with-pad) {
+    grid-template-rows:
+      var(--bar) clamp(96px, calc(100dvh - var(--bar) - 480px), 34dvh)
+      auto minmax(auto, 1fr);
+  }
 
-    form:not(.with-pad) .categories {
-      margin-top: 0;
-    }
+  /* The cross and the arrows end where the other lines end */
+  .beside .top {
+    padding-right: calc(var(--g) - 12px);
+  }
 
-    form:not(.with-pad) .end {
-      justify-content: flex-start;
-      padding-top: 28px;
-    }
+  .beside .when {
+    padding-right: calc(var(--g) - 18px);
+  }
+
+  kbd {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-variation-settings: normal;
+    font-weight: 400;
+  }
+
+  .top kbd {
+    margin-left: auto;
+  }
+
+  .hint {
+    padding: 0 var(--g);
+    color: color-mix(in srgb, #fff 80%, var(--color-primary));
+    font-size: 14px;
+  }
+
+  .remove {
+    --ask: #fff;
+    display: grid;
+    min-height: 52px;
+    margin: 12px var(--g) 0;
+    align-items: center;
+    justify-items: start;
+  }
+
+  .remove :global(.ask) {
+    width: 100%;
+  }
+
+  .remove > button {
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  .beside .save {
+    display: flex;
+    height: clamp(68px, 10dvh, 104px);
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--g);
+  }
+
+  .beside .save:not(:disabled):hover {
+    background: var(--color-rule);
   }
 </style>

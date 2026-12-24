@@ -31,6 +31,10 @@ async function main() {
       const number = api.sent.push({ method: route.request().method(), ...body });
       await sleep(api.delay);
       if (status !== 200) return json(route, { error: "test" }, status).catch(() => {});
+      if (route.request().method() === "DELETE") {
+        api.rows = api.rows.filter((t) => t.id !== body.id);
+        return json(route, { success: true }).catch(() => {});
+      }
       const old = api.rows.find((t) => t.id === body.id);
       const row = { user_id: UID, txn_date: body.txn_date, type: body.type, amount: body.amount, description: body.description, category_id: body.category_id || null, id: old ? old.id : "new-" + number, created_at: old ? old.created_at : new Date().toISOString() };
       api.rows = [...api.rows.filter((t) => t.id !== row.id), { ...row, categories: row.category_id ? { name: catName[row.category_id] } : null }];
@@ -155,7 +159,7 @@ async function main() {
   }
 
   async function keyboard() {
-    const t = await newCase("keyboard", { size: [1440, 900, false] });
+    const t = await newCase("keyboard", { size: [1000, 800, false] });
     await t.plus();
     t.check("no keypad with a mouse, focus on the amount", (await t.screen.locator(".pad").count()) === 0 && (await t.page.evaluate(() => document.activeElement.id)) === "txn-amount");
     await t.page.keyboard.type("1500");
@@ -168,6 +172,106 @@ async function main() {
     await t.page.keyboard.press("Escape");
     await t.screen.waitFor({ state: "detached" });
     t.check("Escape closes, focus goes back to the button", (await t.page.evaluate(() => document.activeElement.getAttribute("aria-label"))) === "Add transaction" && t.api.sent.length === 0);
+    await t.context.close();
+  }
+
+  // From 1024px the form stands beside the calendar, which stays in use
+  async function beside() {
+    const t = await newCase("beside", { size: [1440, 900, false] });
+    const caption = () => t.page.locator(".figures .caption p").first().innerText();
+    const day = (n) => t.page.locator(".calendar button").nth(n - 1);
+    const focus = () => t.page.evaluate(() => document.activeElement.id);
+    await t.page.keyboard.press("n");
+    await t.screen.waitFor();
+    const at = await t.page.evaluate(() => { const s = document.querySelector(".screen").getBoundingClientRect(), c = document.querySelector(".calendar").getBoundingClientRect(); return { gap: s.left - c.right, height: s.height, end: document.body.getBoundingClientRect().right - s.right }; });
+    t.check("in the right column, not over the calendar", at.gap > 0 && at.height === 900 && Math.abs(at.end) < 1 && (await t.screen.getAttribute("aria-modal")) === null, JSON.stringify(at));
+    t.check("nothing typed yet: still the balance", (await t.figure()) === rp(balance) && (await caption()).startsWith("Balance this month"), await caption());
+    await day(5).click();
+    await t.page.keyboard.type("250000");
+    await sleep(150);
+    t.check("typing counts at once", (await t.figure()) === rp(balance - 250000) && (await caption()).startsWith("Balance after this"), (await t.figure()) + " " + (await caption()));
+    t.check("a click on a date is the date, and the focus stays in the form", (await t.date()) === thisMonth + "-05" && (await focus()) === "txn-amount" && (await day(5).getAttribute("class")).includes("lit"), (await t.date()) + " " + (await focus()));
+    await t.pick("Income");
+    await sleep(100);
+    t.check("income adds up", (await t.figure()) === rp(balance + 250000), await t.figure());
+    await t.pick("Expense");
+    const month = await t.month();
+    await t.page.locator("#txn-date").fill(lastMonth + "-12");
+    await sleep(500);
+    t.check("a date in another month brings its month", (await t.month()) !== month && (await caption()).includes("balance after this"), await caption());
+    await t.page.locator("#txn-date").fill(thisMonth + "-05");
+    await sleep(500);
+    let covered = "";
+    for (const k of [...Array(30).fill("Tab"), ...Array(30).fill("Shift+Tab")]) {
+      await t.page.keyboard.press(k);
+      covered ||= await t.page.evaluate(() => (document.activeElement.closest(".list, .checklist, nav .add") ? document.activeElement.outerHTML.slice(0, 60) : ""));
+    }
+    t.check("Tab never lands under the form", covered === "", covered);
+    await t.page.keyboard.press("Escape");
+    await t.screen.waitFor({ state: "detached" });
+    await sleep(200);
+    t.check("Escape: the balance is back and nothing is sent", (await t.figure()) === rp(balance) && t.api.sent.length === 0, await t.figure());
+
+    await day(9).hover();
+    await t.page.keyboard.press("n");
+    await day(9).click();
+    await t.page.keyboard.type("99000");
+    await t.page.locator("#txn-description").fill("Kabel");
+    await t.page.keyboard.press("Enter");
+    await t.screen.waitFor({ state: "detached" });
+    await sleep(300);
+    const seen = await t.row("Kabel").evaluate((el) => { const a = el.getBoundingClientRect(), b = el.closest(".list").getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; });
+    t.check("Enter saves on the clicked date: its row is in view, the figure is the balance", t.api.sent.length === 1 && t.api.sent[0].txn_date === thisMonth + "-09" && seen && (await t.figure()) === rp(balance - 99000), JSON.stringify(t.api.sent[0]));
+
+    await t.row("Sepatu").locator("button").click();
+    await t.screen.waitFor();
+    t.check("a click on a row opens it", (await t.amount()) === "459000" && (await t.date()) === thisMonth + "-19" && (await t.figure()) === rp(balance - 99000));
+    await t.screen.getByRole("button", { name: "Delete", exact: true }).click();
+    await t.page.keyboard.press("Escape");
+    await sleep(100);
+    t.check("Delete asks, Escape takes only the question away", (await t.screen.count()) === 1 && (await t.screen.getByRole("button", { name: "Delete", exact: true }).count()) === 1 && t.api.sent.length === 1);
+    await t.screen.getByRole("button", { name: "Delete", exact: true }).click();
+    await sleep(450);
+    await t.screen.getByRole("button", { name: "Delete Sepatu" }).click();
+    await t.screen.waitFor({ state: "detached" });
+    await sleep(500);
+    t.check("a second click deletes it and closes the form", t.api.sent.at(-1).method === "DELETE" && (await t.row("Sepatu").count()) === 0 && (await t.figure()) === rp(balance - 99000 + 459000), await t.figure());
+
+    t.api.status = 500;
+    await t.page.keyboard.press("n");
+    await t.page.keyboard.type("5000");
+    await t.page.keyboard.press("Enter");
+    await t.page.locator(".toast").waitFor();
+    await t.page.keyboard.press("n");
+    await sleep(300);
+    const free = await t.page.evaluate(() => document.querySelector(".save").getBoundingClientRect().top - document.querySelector(".toast").getBoundingClientRect().bottom);
+    t.check("a message stands above Save", free > 0, free);
+    await t.context.close();
+  }
+
+  async function flight() {
+    const t = await newCase("flight", { size: [1440, 900, false], motion: true });
+    await t.plus();
+    await t.page.locator(".calendar button").nth(8).click();
+    await t.page.keyboard.type("99000");
+    await sleep(500);
+    const goal = await t.page.locator(".calendar button").nth(8).evaluate((e) => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; });
+    await t.page.evaluate(() => {
+      const log = (window.__flight = []);
+      const tick = () => {
+        const s = document.querySelector(".screen")?.getBoundingClientRect();
+        log.push({ box: s && { left: s.left, top: s.top, right: s.right, bottom: s.bottom }, figure: document.querySelector("section[aria-label] .sr-only").textContent });
+        if (log.length < 400) requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await t.page.keyboard.press("Enter");
+    await t.screen.waitFor({ state: "detached" });
+    await sleep(300);
+    const log = await t.page.evaluate(() => window.__flight);
+    const boxes = log.filter((f) => f.box);
+    t.check("the form flies into the date", boxes.length > 5 && near(boxes.at(-1).box, goal, 40), JSON.stringify(boxes.at(-1)?.box));
+    t.check("the figure stands still while it does", new Set(log.map((f) => f.figure)).size === 1, [...new Set(log.map((f) => f.figure))].join(" > "));
     await t.context.close();
   }
 
@@ -321,7 +425,7 @@ async function main() {
     fields(),
     quick(),
   ]);
-  await Promise.all([keyboard(), motionCase()]);
+  await Promise.all([keyboard(), motionCase(), beside(), flight()]);
   await places();
   await speed();
 

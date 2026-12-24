@@ -5,6 +5,9 @@ import { writable } from "svelte/store";
 // svelte/no-navigation-without-resolve only accepts a bare resolve() as href.
 export const addTransactionRequested = writable(false);
 
+/** The form stands beside the calendar and covers the Add button */
+export const addFormBeside = writable(false);
+
 /** Click handler for links to / that should open the add form */
 export function requestAddTransaction(event?: MouseEvent) {
   // Ctrl, Cmd, Shift or middle click opens a new tab, which starts with a fresh

@@ -141,6 +141,11 @@
       width: min(420px, calc(100vw - 48px));
       align-items: flex-end;
     }
+
+    /* The form in that corner keeps its Save button free */
+    :global(body:has(.beside)) .toast-layer {
+      bottom: calc(clamp(68px, 10dvh, 104px) + 16px);
+    }
   }
 
   .toast {

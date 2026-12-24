@@ -14,6 +14,8 @@
   /** Say which key goes to the search */
   export let keyboard = false;
   export let loading = false;
+  /** A row opens the form at once instead of showing its actions */
+  export let direct = false;
   /** Category names by id */
   export let categoryNames: Map<string, string>;
   /** Stays the same when a new row gets its server id */
@@ -36,6 +38,16 @@
   let openKey = "";
   // The open row asks whether it may go
   let asking = false;
+
+  /** A row that is still on its way cannot be edited yet */
+  const editable = (row: MonthRow) => !row.saving && !row.notSynced;
+
+  function open(row: MonthRow, key: string, button: HTMLElement) {
+    if (direct && editable(row)) {
+      openKey = "";
+      dispatch("edit", { row, from: button.closest("li") });
+    } else toggle(key);
+  }
 
   function toggle(key: string) {
     openKey = openKey === key ? "" : key;
@@ -173,19 +185,19 @@
       >
         {#each items as row (keyOf(row))}
           {@const key = keyOf(row)}
-          {@const open = openKey === key}
+          {@const isOpen = openKey === key}
           <li
             class:fresh={fresh.has(key)}
             class:added={fresh.get(key) === "new"}
           >
             <button
               type="button"
-              aria-expanded={open}
-              on:click={() => toggle(key)}
+              aria-expanded={direct && editable(row) ? undefined : isOpen}
+              on:click={(e) => open(row, key, e.currentTarget)}
               class="flex min-h-11 w-full items-baseline gap-4 py-2.5 text-left"
             >
               <span
-                class="min-w-0 flex-1 {open
+                class="min-w-0 flex-1 {isOpen
                   ? 'break-words'
                   : 'truncate wide:break-words wide:whitespace-normal'}"
                 >{row.description || "No description"}</span
@@ -200,7 +212,7 @@
                 >{row.type === "income" ? "+ " : ""}{digits(row.amount)}</span
               >
             </button>
-            {#if open && asking}
+            {#if isOpen && asking}
               <div class="pb-2">
                 <ConfirmDelete
                   what={row.description || "this transaction"}
@@ -208,7 +220,7 @@
                   on:no={() => keep(document.activeElement)}
                 />
               </div>
-            {:else if open}
+            {:else if isOpen}
               <div class="flex items-center gap-6 pb-2 text-ink-2">
                 <span class="min-w-0 flex-1 truncate"
                   >{categoryOf(row, categoryNames)}</span

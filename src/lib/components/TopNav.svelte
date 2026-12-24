@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { resolve } from "$app/paths";
-  import { requestAddTransaction } from "$lib/stores/addTransaction";
+  import {
+    addFormBeside,
+    requestAddTransaction,
+  } from "$lib/stores/addTransaction";
   import {
     displayFontReady,
     fitStyle,
@@ -125,6 +128,7 @@
     on:click={requestAddTransaction}
     aria-label="Add transaction"
     aria-keyshortcuts="n"
+    inert={$addFormBeside}
     bind:clientWidth={addWidth}
   >
     <span

@@ -158,7 +158,8 @@ async function mouse(browser) {
   const cut = await t.page.evaluate(() => [...document.querySelectorAll(".list li span")].filter((s) => s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflow === "hidden").length);
   check("no description is cut off, and a day with several expenses has its sum", cut === 0 && (await t.page.locator('.list h3[data-day="21"] span').innerText()) === spentOn(21));
   await t.page.locator(".list li button").first().click();
-  check("a row still opens with Edit and Delete", (await t.page.locator(".list").getByRole("button", { name: "Edit" }).count()) === 1);
+  await t.page.locator(".beside").waitFor();
+  check("a click on a row opens it in the form, beside the calendar", (await t.page.locator("#txn-description").inputValue()) === transactions[0].description && (await t.page.locator(".beside").getByRole("button", { name: "Delete" }).count()) === 1);
   await t.context.close();
 }
 

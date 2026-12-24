@@ -57,7 +57,11 @@ async function main() {
     check(label + " one row for the new transaction", (await row.count()) === 1, "count=" + (await row.count()));
     const from = await toastMark(page);
     await row.getByRole("button").first().click();
-    await row.getByRole("button", { name: "Edit", exact: true }).click();
+    // At this width the row opens the form itself, unless it is still being saved
+    const edit = row.getByRole("button", { name: "Edit", exact: true });
+    const form = page.locator('[aria-labelledby="txn-form-title"]');
+    await edit.or(form).first().waitFor();
+    if (await edit.count()) await edit.click();
     await page.locator("#txn-amount").fill("2");
     await page.locator('[aria-labelledby="txn-form-title"] button[type="submit"]').click();
     await sleep(1000);

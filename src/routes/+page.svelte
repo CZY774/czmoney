@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import {
     supabase,
@@ -35,7 +35,10 @@
     listPendingTransactions,
     type PendingItem,
   } from "$lib/services/sync";
-  import { addTransactionRequested } from "$lib/stores/addTransaction";
+  import {
+    addFormBeside,
+    addTransactionRequested,
+  } from "$lib/stores/addTransaction";
   import { toast } from "$lib/stores/toast";
   import type { Category } from "$lib/types";
   import { motion } from "$lib/utils/elasticType";
@@ -64,7 +67,16 @@
   $: rows = user
     ? mergeMonth(month, user.id, serverRows ?? [], queue, local)
     : [];
-  $: shownRows = landing ? beforeLanding(rows, landing) : rows;
+  $: draftCounts = !!draft && (draft.amount > 0 || !!editing);
+  $: withDraft =
+    draft && draftCounts && user
+      ? mergeMonth(month, user.id, serverRows ?? [], queue, [
+          ...local,
+          { id: draft.id, action: "update", row: draft as MonthRow },
+        ])
+      : rows;
+  // Beside the form the change was in view all along
+  $: shownRows = landing && !wide ? beforeLanding(rows, landing) : withDraft;
   $: days = dayTotals(month, shownRows);
   $: income = days.reduce((sum, d) => sum + d.income, 0);
   $: spent = days.reduce((sum, d) => sum + d.spent, 0);
@@ -131,6 +143,14 @@
   // stays as it was before the save, so the change happens in view.
   let landing: { key: string; before?: MonthRow } | null = null;
   let growing = false;
+  let growTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Dates grow to a new weight instead of jumping to it */
+  function grow(ms: number) {
+    growing = true;
+    clearTimeout(growTimer);
+    growTimer = setTimeout(() => (growing = false), ms);
+  }
 
   const beforeLanding = (
     all: MonthRow[],
@@ -263,17 +283,44 @@
   function handleFormClosed() {
     editing = null;
     if (!landing) return;
-    markFresh(landing.key, landing.before ? "edit" : "new");
+    const { key, before } = landing;
+    markFresh(key, before ? "edit" : "new");
     landing = null;
-    growing = true;
-    setTimeout(() => (growing = false), 600);
+    grow(600);
+    const row = rows.find((r) => keyOf(r) === key);
+    if (wide && row) void tick().then(() => showInList(dayOf(row.txn_date)));
+  }
+
+  /* ---- the form beside the calendar: what is typed counts at once ---- */
+
+  let form: TransactionForm | undefined;
+  let draft: TransactionForm["draft"] = null;
+  let draftDate = "";
+  $: followDraft(draft);
+  $: addFormBeside.set(wide && showForm);
+  onDestroy(() => addFormBeside.set(false));
+
+  const dayOf = (date: string) => Number(date.slice(8, 10));
+
+  /** The calendar goes along when another date is chosen, not when the form opens */
+  function followDraft(next: typeof draft) {
+    const date = next?.txn_date ?? "";
+    const moved = draftDate && date && date !== draftDate;
+    if (moved && date.slice(0, 7) !== month) void openMonth(date.slice(0, 7));
+    else if (date || draftDate) grow(400);
+    // The form is gone from under the mouse: the balance stays until that moves
+    if (!date && draftDate) {
+      pointed = 0;
+      resting = true;
+    }
+    draftDate = date;
   }
 
   // Opened from an "Add transaction" button, including the tab bar one while
   // this page is already open
   $: if (user && $addTransactionRequested) {
     addTransactionRequested.set(false);
-    openAddForm();
+    if (!showForm) openAddForm();
   }
 
   function openEditForm(row: MonthRow, from: Element | null) {
@@ -343,6 +390,8 @@
 
   // The day under the mouse, in the calendar or in the list
   let pointed = 0;
+  // Nothing is pointed at by a mouse that has not moved since the form closed
+  let resting = false;
   let quiet = false;
   // On a wide screen the page stands still and only the list scrolls
   let innerWidth = 0;
@@ -353,7 +402,7 @@
   const hovers = browser && matchMedia("(hover: hover)").matches;
 
   async function pointAt(day: number) {
-    if (day === pointed || (day && !wide)) return;
+    if (day === pointed || (day && (!wide || resting))) return;
     pointed = day;
     // The figure changes at once, then rolls again for a tap or a save
     quiet = true;
@@ -361,16 +410,8 @@
     quiet = pointed > 0;
   }
 
-  /** The list follows the mouse over the calendar, and goes back when it leaves */
-  function pointInCalendar(day: number) {
-    void pointAt(day);
-    if (!wide || listDay) return;
-    if (!day) {
-      if (listTop !== null) side.scrollTop = listTop;
-      listTop = null;
-      return;
-    }
-    listTop ??= side.scrollTop;
+  /** Scrolls the list, which has its own height on a wide screen, to a day */
+  function showInList(day: number) {
     const heading = side.querySelector<HTMLElement>(`[data-day="${day}"]`);
     if (heading)
       side.scrollTop +=
@@ -379,7 +420,24 @@
         side.clientHeight * 0.3;
   }
 
+  /** The list follows the mouse over the calendar, and goes back when it leaves */
+  function pointInCalendar(day: number) {
+    void pointAt(day);
+    if (!wide || listDay || draft) return;
+    if (!day) {
+      if (listTop !== null) side.scrollTop = listTop;
+      listTop = null;
+      return;
+    }
+    listTop ??= side.scrollTop;
+    showInList(day);
+  }
+
   function pickDay(day: number, isDragging = false) {
+    if (draft) {
+      if (day) form?.setDate(keyOfDay(day));
+      return;
+    }
     selected = day;
     pointed = 0;
     dragging = isDragging;
@@ -403,15 +461,27 @@
   $: monthName = firstDay.toLocaleDateString("en-GB", { month: "long" });
   $: isCurrent = month === todayKey.slice(0, 7);
 
-  $: seen = pointed || selected;
+  // Beside the form the figure is the balance and a date is where the draft goes
+  $: seen = draft ? 0 : pointed || selected;
+  $: draftDay = draft?.txn_date.startsWith(month) ? dayOf(draft.txn_date) : 0;
   $: view = seen
     ? describeDay(seen, days, spent)
     : {
-        caption: `${isCurrent ? "Balance this month" : `${monthName} balance`}, in Rp`,
+        caption: balanceCaption(
+          isCurrent,
+          monthName,
+          draftCounts && !!draftDay,
+        ),
         amount: income - spent,
         note: `Rp ${digits(spent)} spent`,
         income,
       };
+
+  function balanceCaption(current: boolean, name: string, after: boolean) {
+    if (after)
+      return `${current ? "Balance" : `${name} balance`} after this, in Rp`;
+    return `${current ? "Balance this month" : `${name} balance`}, in Rp`;
+  }
 
   function describeDay(day: number, all: typeof days, total: number) {
     const key = `${month}-${String(day).padStart(2, "0")}`;
@@ -565,7 +635,7 @@
     "/script>";
 </script>
 
-<svelte:window bind:innerWidth />
+<svelte:window bind:innerWidth on:pointermove={() => (resting = false)} />
 
 <svelte:head>
   <title>{user ? "Month" : "Welcome"} - CZmoneY</title>
@@ -588,7 +658,7 @@
 {:else}
   <div class="month mx-auto max-w-[1040px] wide:max-w-none">
     {#if showChecklist}
-      <div class="checklist pb-8">
+      <div class="checklist pb-8" inert={wide && showForm}>
         <OnboardingChecklist
           tasks={checklistTasks}
           on:toggle={handleChecklistToggle}
@@ -607,7 +677,7 @@
       {:else}
         <div class="caption">
           <p>{view.caption}</p>
-          {#if selected}
+          {#if selected && !draft}
             <button type="button" class="whole" on:click={() => pickDay(0)}
               >Whole month</button
             >
@@ -621,7 +691,7 @@
           spoken={reading
             ? "Loading"
             : `${view.amount < 0 ? "minus " : ""}Rp ${digits(Math.abs(view.amount))}`}
-          instant={dragging || quiet}
+          instant={dragging || quiet || !!draft}
         />
         <div class="caption across mb-3.5">
           <p>{reading ? "" : view.note}</p>
@@ -629,13 +699,19 @@
             <p class="text-blue-text">+ Rp {digits(view.income)}</p>
           {/if}
         </div>
-        <div class="across min-h-0" bind:clientHeight={room}>
+        <!-- A click on a date leaves the focus in the form beside it -->
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div
+          class="across min-h-0"
+          bind:clientHeight={room}
+          on:mousedown={(e) => draft && e.preventDefault()}
+        >
           <MonthCalendar
             bind:this={calendar}
             {month}
             {days}
-            {selected}
-            lit={pointed || (wide ? selected : 0)}
+            selected={draft ? 0 : selected}
+            lit={pointed || (wide ? draftDay || selected : 0)}
             {todayKey}
             {growing}
             height={wide && room ? room - WEEKDAYS : 0}
@@ -646,13 +722,14 @@
       {/if}
     </section>
 
-    <div class="list min-w-0 pt-5" bind:this={side}>
+    <div class="list min-w-0 pt-5" bind:this={side} inert={wide && showForm}>
       {#if !missing || rows.length > 0}
         <MonthList
           rows={shownRows}
           day={listDay}
           lit={pointed}
           keyboard={wide && hovers}
+          direct={wide}
           loading={reading}
           {categoryNames}
           {keyOf}
@@ -667,7 +744,10 @@
   </div>
 
   <TransactionForm
+    bind:this={form}
     bind:isOpen={showForm}
+    bind:draft
+    beside={wide}
     {categories}
     transaction={editing}
     date={formDate}
@@ -676,6 +756,10 @@
     {placeOf}
     on:success={handleFormSuccess}
     on:failed={handleFormFailed}
+    on:delete={(e) => {
+      const row = rows.find((r) => r.id === e.detail);
+      if (row) void deleteTransaction(row);
+    }}
     on:close={handleFormClosed}
   />
 {/if}
