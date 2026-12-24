@@ -13,7 +13,7 @@ async function main() {
   const check = (label, ok, extra = "") => { results.push(!!ok); console.log((ok ? "PASS " : "FAIL ") + label + (extra !== "" ? " " + extra : "")); };
 
   async function open(path, options = {}) {
-    const { width = 390, height = 844, motion = "reduce", signedIn = false, until = "networkidle" } = options;
+    const { width = 390, height = 844, motion = "reduce", signedIn = false, until = "networkidle", offline = false } = options;
     const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 1100, hasTouch: width < 1100, reducedMotion: motion });
     await mock(context);
     const sent = [];
@@ -36,6 +36,11 @@ async function main() {
       const start = document.startViewTransition;
       if (start) document.startViewTransition = function (...args) { window.__transitions++; return start.apply(this, args); };
     });
+    // Without a connection the dev server could not send the page, so only the browser says it is offline
+    if (offline) {
+      await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => !!window.name }));
+      answers.user = [500, "no connection"];
+    }
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.setDefaultNavigationTimeout(30000);
@@ -194,6 +199,31 @@ async function main() {
     await u.context.close();
   }
 
+  // window.name survives a reload, so it says when the connection is back
+  async function noConnection() {
+    for (const [path, name, fields] of [["/auth/login", "token", 2], ["/auth/register", "signup", 3], ["/auth/forgot-password", "recover", 1]]) {
+      const t = await open(path, { offline: true });
+      const inputs = await t.page.locator("form input").all();
+      for (const input of inputs) await input.fill((await input.getAttribute("id")) === "email" ? "uji@example.com" : "rahasia1");
+      await t.send();
+      check("offline " + path + ": says so, sends nothing, keeps what was typed", inputs.length === fields && (await t.error()) === "You are offline. Nothing was sent." && t.count(name) === 0 && (await t.page.locator("#email").inputValue()) === "uji@example.com", await t.error());
+      await t.page.evaluate(() => { window.name = "online"; });
+      await t.send();
+      check("offline " + path + ": sends it once the connection is back", t.count(name) === 1, "sent=" + t.count(name));
+      await t.context.close();
+    }
+    const link = "/auth/reset-password#access_token=" + session.access_token + "&refresh_token=test&expires_in=3600&token_type=bearer&type=recovery";
+    const u = await open(link, { offline: true, until: "load" });
+    await u.page.locator(".page .error").waitFor();
+    const said = await u.error();
+    await sleep(2600);
+    check("offline a reset link: is not called expired, and the page stays", said === "You are offline. Your link is checked when the connection is back." && u.path() === "/auth/reset-password", said + " " + u.path());
+    delete u.answers.user;
+    await u.page.evaluate(() => { window.name = "online"; window.dispatchEvent(new Event("online")); });
+    check("offline a reset link: works once the connection is back", await u.page.locator("#password").waitFor().then(() => true, () => false), u.path());
+    await u.context.close();
+  }
+
   const SIZES = [[280, 653], [320, 568], [360, 640], [390, 844], [600, 960], [667, 375], [820, 1180], [1024, 768], [1120, 800], [1440, 900], [1920, 1080]];
   const LONG = "nama.yang.panjang.sekali@perusahaan.co.id";
 
@@ -239,7 +269,7 @@ async function main() {
 
   await Promise.all([landing(), login(), register(), forgot()]);
   await Promise.all([newPassword(), sizes("/"), sizes("/auth/login"), sizes("/auth/register")]);
-  await Promise.all([sizes("/auth/forgot-password"), sizes("/auth/reset-password")]);
+  await Promise.all([sizes("/auth/forgot-password"), sizes("/auth/reset-password"), noConnection()]);
   await browser.close();
   console.log("pageerrors:", JSON.stringify(errors));
   console.log("ALL OK: " + (results.length > 0 && results.every(Boolean) && errors.length === 0));

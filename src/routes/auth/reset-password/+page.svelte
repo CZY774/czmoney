@@ -13,12 +13,19 @@
   let error = "";
   let validToken = false;
 
+  // What the link brought stays in the address until the server has checked it
+  const checkAgain = () => location.reload();
+
   onMount(() => {
     async function initializeResetPassword() {
       const { data } = await supabase.auth.getSession();
 
       if (data.session) {
         validToken = true;
+      } else if (!navigator.onLine) {
+        error =
+          "You are offline. Your link is checked when the connection is back.";
+        window.addEventListener("online", checkAgain);
       } else {
         error = "This reset link is not valid or has expired.";
         setTimeout(() => goto(resolve("/auth/forgot-password")), 2000);
@@ -26,6 +33,7 @@
     }
 
     void initializeResetPassword();
+    return () => window.removeEventListener("online", checkAgain);
   });
 
   async function handleSubmit() {

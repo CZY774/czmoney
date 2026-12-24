@@ -30,6 +30,10 @@
       wrong.focus();
       return;
     }
+    if (!navigator.onLine) {
+      error = "You are offline. Nothing was sent.";
+      return;
+    }
     error = "";
     dispatch("submit");
   }
