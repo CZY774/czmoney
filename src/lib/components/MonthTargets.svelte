@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
-  import { supabase } from "$lib/services/supabase";
   import {
     dayTotals,
     fetchMonth,
@@ -9,23 +8,15 @@
     peekMonth,
     type MonthRow,
   } from "$lib/services/monthData";
+  import { fetchFigures, isWhole, type Figures } from "$lib/services/pageData";
   import { listPendingTransactions } from "$lib/services/sync";
   import { peekPageCache, writePageCache } from "$lib/stores/pageCache";
-  import { localDateString, localMonthString } from "$lib/utils/localDate";
+  import { localMonthString } from "$lib/utils/localDate";
 
   export let userId: string;
 
   // This month against the targets from Settings, expense this year, and the 4%
   // rule. Loads its own numbers and keeps the last ones for offline visits.
-
-  type Figures = {
-    profile: { monthly_income: number; savings_target: number };
-    ytd: { current: number; previous: number } | null;
-    fourPercent: {
-      target: number;
-      snapshot: { amount: number; as_of: string } | null;
-    } | null;
-  };
 
   const now = new Date();
   const month = localMonthString(now);
@@ -94,70 +85,15 @@
     await showBalance(peekMonth(userId, month));
     if (!navigator.onLine) return;
 
-    const [year, monthIndex, date] = [
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    ];
-    // The sums run in Postgres, not in the browser
-    const expenseBetween = (from: Date, to: Date) =>
-      supabase.rpc("expense_total", {
-        p_from: localDateString(from),
-        p_to: localDateString(to),
-      });
-    const [rows, profileResult, ytdNow, ytdPrevious, lastYear, latest] =
-      await Promise.all([
-        fetchMonth(userId, month),
-        supabase
-          .from("profiles")
-          .select("monthly_income, savings_target")
-          .eq("id", userId)
-          .maybeSingle(),
-        expenseBetween(new Date(year, 0, 1), now),
-        expenseBetween(
-          new Date(year - 1, 0, 1),
-          new Date(year - 1, monthIndex, date),
-        ),
-        // Trailing 12 months: the day after this date last year, through today
-        expenseBetween(new Date(year - 1, monthIndex, date + 1), now),
-        supabase
-          .from("investment_snapshots")
-          .select("amount, as_of")
-          .eq("user_id", userId)
-          .order("as_of", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-
+    const [rows, figures] = await Promise.all([
+      fetchMonth(userId, month),
+      fetchFigures(userId, now),
+    ]);
     await showBalance(rows);
-    if (profileResult.data) profile = profileResult.data;
-
-    // Missing RPC (SQL not run yet) hides the line instead of breaking the page
-    if (ytdNow.error || ytdPrevious.error) {
-      console.warn("YTD unavailable:", ytdNow.error ?? ytdPrevious.error);
-      ytd = null;
-    } else {
-      ytd = {
-        current: Number(ytdNow.data ?? 0),
-        previous: Number(ytdPrevious.data ?? 0),
-      };
-    }
-
-    // 4% rule: target is 25 x the last 12 months of expenses
-    if (lastYear.error || latest.error) {
-      console.warn("4% rule unavailable:", lastYear.error ?? latest.error);
-      fourPercent = null;
-    } else {
-      fourPercent = {
-        target: Number(lastYear.data ?? 0) * 25,
-        snapshot: latest.data
-          ? { amount: Number(latest.data.amount), as_of: latest.data.as_of }
-          : null,
-      };
-    }
-
-    if (profileResult.error || ytdNow.error || lastYear.error) return;
-    writePageCache<Figures>(userId, "targets", { profile, ytd, fourPercent });
+    if (figures.profile) profile = figures.profile;
+    ytd = figures.ytd;
+    fourPercent = figures.fourPercent;
+    if (isWhole(figures)) writePageCache<Figures>(userId, "targets", figures);
   }
 
   function formatFigure(amount: number) {

@@ -84,6 +84,72 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     console.log("opened again", path.padEnd(9), "at", width, "| Loading or skeleton:", seen.waited, "| [ms, height]:", JSON.stringify(seen.heights), "|", ok ? "OK" : "FAIL");
     await again.close();
   })));
+
+  // 6. The first visit after signing in. Month has read the other pages ahead, and each opens
+  // filled, with one height. "early" opens Reports before that is done: its parts still
+  // appear together, never the list without the letters above it.
+  const phone = async (ahead) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    await mock(c);
+    const net = { ms: 200, asked: [] };
+    const late = async (route) => {
+      const url = new URL(route.request().url());
+      const other = url.pathname.startsWith("/api/") || url.searchParams.get("select")?.includes("monthly_limit") || url.pathname.endsWith("investment_snapshots");
+      if (other && !url.pathname.endsWith("/version")) net.asked.push(url.pathname.split("/").pop());
+      await new Promise((r) => setTimeout(r, other ? ahead ?? net.ms : net.ms));
+      return route.fallback();
+    };
+    await c.route(SUPA + "/**", late);
+    await c.route(BASE + "/api/**", late);
+    await c.addInitScript(([k, v]) => { localStorage.setItem(k, v); localStorage.setItem("checklist_dismissed", "true"); }, [STORAGE_KEY, JSON.stringify(session)]);
+    const p = await c.newPage();
+    await p.goto(BASE + "/");
+    await p.locator(".calendar.ready").waitFor();
+    const visit = async (path, word, ms) => {
+      await p.evaluate(([path, word]) => {
+        const seen = (window.__visit = { waited: false, apart: 0, heights: [] });
+        const main = document.querySelector("main");
+        const look = () => {
+          if (window.__visit !== seen) return;
+          if (location.pathname === path && !main.querySelector(".calendar")) {
+            seen.waited ||= /^Loading$/m.test(main.innerText);
+            if (main.querySelector(".category") && !main.querySelector(".letters")) seen.apart++;
+            if (main.textContent.toLowerCase().includes(word) && Math.abs(main.scrollHeight - (seen.heights.at(-1) ?? 0)) > 2) seen.heights.push(main.scrollHeight);
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      }, [path, word]);
+      await p.locator('a[href="' + path + '"]:visible').first().click();
+      await p.waitForTimeout(ms);
+      return p.evaluate(() => window.__visit);
+    };
+    return { p, c, net, visit };
+  };
+  const first = await phone();
+  await first.p.waitForTimeout(2500);
+  const prepared = first.net.asked.length;
+  first.net.ms = 2000;
+  for (const [path, word] of [["/reports", "transport is steady"], ["/budgets", "no limit yet"], ["/settings", "invested assets"]]) {
+    const seen = await first.visit(path, word, 3200);
+    const ok = !seen.waited && !seen.apart && seen.heights.length === 1;
+    results.push(ok);
+    console.log("first visit ", path.padEnd(9), "at 390 | Loading:", seen.waited, "| list without letters:", seen.apart, "| heights:", JSON.stringify(seen.heights), "|", ok ? "OK" : "FAIL");
+  }
+  first.net.asked.length = 0;
+  first.net.ms = 0;
+  await first.p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await first.p.waitForTimeout(500);
+  const once = prepared > 0 && first.net.asked.length === 0;
+  results.push(once);
+  console.log("Month reads the other pages once:", prepared, "requests, then", first.net.asked.length, first.net.asked.join(), "|", once ? "OK" : "FAIL");
+  await first.c.close();
+  const early = await phone(1500);
+  const seen = await early.visit("/reports", "ai summary", 2500);
+  const together = seen.apart === 0 && seen.heights.length > 0;
+  results.push(together);
+  console.log("early visit  /reports  at 390 | list without letters:", seen.apart, "| heights:", JSON.stringify(seen.heights), "|", together ? "OK" : "FAIL");
+  await early.c.close();
   await browser.close();
   console.log("ALL OK:", results.every(Boolean) && value === "Typed by test");
 })();`);

@@ -31,7 +31,8 @@ eval(src + `
   const categoryRequests = {};
   page.on("request", (r) => {
     const u = new URL(r.url());
-    if (u.origin === SUPA && u.pathname === "/rest/v1/categories") categoryRequests[phase] = (categoryRequests[phase] || 0) + 1;
+    // Month also reads the expense categories for Budgets, ahead of its first visit
+    if (u.origin === SUPA && u.pathname === "/rest/v1/categories" && !u.searchParams.has("type")) categoryRequests[phase] = (categoryRequests[phase] || 0) + 1;
   });
 
   const results = [];

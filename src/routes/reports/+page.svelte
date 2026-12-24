@@ -15,6 +15,12 @@
     type MonthRow,
   } from "$lib/services/monthData";
   import { loadCategories } from "$lib/services/categories";
+  import {
+    fetchSummary,
+    fetchYear,
+    type Summary,
+    type Year,
+  } from "$lib/services/pageData";
   import { realtimeManager } from "$lib/services/realtimeManager";
   import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import {
@@ -40,17 +46,12 @@
 
   /* ---- the year on screen: totals from the server, the offline queue on top ---- */
 
-  type Year = {
-    months: string[];
-    income: number[];
-    categories: Array<{ name: string; amounts: number[] }>;
-  };
   type Totals = { income: number; spent: Record<string, number> };
 
   /** What was read last, set in one go so the page never mixes two reads */
   type Read = {
     months: string[];
-    year: Year | null;
+    year: Year | undefined;
     /** The year is the server's answer, not what this device kept */
     fresh: boolean;
     queue: PendingItem[];
@@ -58,7 +59,7 @@
 
   let read: Read = {
     months: yearOf(current),
-    year: null,
+    year: undefined,
     fresh: false,
     queue: [],
   };
@@ -181,7 +182,7 @@
           .map((key) => readMonth(userId, key)),
       );
       if (turn !== reads) return;
-      read = { months: keys, year: stored ?? null, fresh: false, queue };
+      read = { months: keys, year: stored, fresh: false, queue };
       if (stored) loading = false;
       deviceRead = true;
     }
@@ -198,24 +199,6 @@
       }
     }
     loading = false;
-  }
-
-  async function fetchYear(last: string): Promise<Year | null> {
-    try {
-      const { token } = await getAccessToken();
-      if (!token) return null;
-      const response = await fetch(
-        `/api/reports/category-trends?month=${last}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      if (!response.ok) return null;
-      return (await response.json()).data;
-    } catch (error) {
-      console.error("Failed to load the year:", error);
-      return null;
-    }
   }
 
   const loadYearSoon = debounce(() => void loadYear(), 300);
@@ -324,12 +307,6 @@
 
   /* ---- AI summary ---- */
 
-  type Summary = {
-    summary: string;
-    generatedAt: string | null;
-    isStale: boolean;
-  };
-
   // undefined: not known yet
   let summary: Summary | null | undefined;
   /** The month a summary is being written for */
@@ -354,37 +331,14 @@
   }
 
   // Waits, so stepping through months does not ask for each of them
-  const askSummary = debounce(() => void fetchSummary(), 300);
-
-  async function fetchSummary() {
+  const askSummary = debounce(async () => {
     const wanted = month;
-    try {
-      const { token } = await getAccessToken();
-      if (!token) return;
-      const response = await fetch(
-        `/api/ai-summary?month=${wanted}&lookback=3`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!response.ok) return;
-      const data = await response.json();
-      // A new one is being written
-      if (writing === wanted) return;
-      keepSummary(
-        wanted,
-        data.summary
-          ? {
-              summary: data.summary,
-              generatedAt: data.generated_at,
-              isStale: data.is_stale || false,
-            }
-          : null,
-      );
-    } catch (error) {
-      console.error("Failed to load AI summary:", error);
-    } finally {
-      if (month === wanted) summary ??= null;
-    }
-  }
+    const saved = await fetchSummary(wanted);
+    // A new one is being written
+    if (writing === wanted) return;
+    if (saved !== undefined) keepSummary(wanted, saved);
+    else if (month === wanted) summary ??= null;
+  }, 300);
 
   async function writeSummary() {
     const wanted = month;
@@ -537,7 +491,7 @@
         readPageCache<Summary | null>(signedIn.id, `reports-ai:${month}`).then(
           (stored) => (summary = stored),
         ),
-        readPageCache(signedIn.id, "insights"),
+        readPageCache(signedIn.id, `insights:${current}`),
         readPageCache(signedIn.id, "targets"),
       ]);
       if (disposed) return;
@@ -613,7 +567,7 @@
     {/if}
   </section>
 
-  {#if user && total}
+  {#if user && deviceRead && total}
     <div class="min-w-0">
       <section aria-labelledby="h-categories">
         <h2 id="h-categories" class="sr-only">Categories</h2>
@@ -638,6 +592,23 @@
         </ul>
       </section>
 
+      <section class="pt-3" aria-label="Export {monthName}">
+        <div class="flex gap-6">
+          <button
+            type="button"
+            class="action"
+            disabled={exporting}
+            on:click={() => exportMonth(writeCSV)}>Export CSV</button
+          >
+          <button
+            type="button"
+            class="action"
+            disabled={exporting}
+            on:click={() => exportMonth(writePDF)}>Export PDF</button
+          >
+        </div>
+      </section>
+
       <section class="pt-10" aria-labelledby="h-ai">
         <div class="flex min-h-11 items-center justify-between gap-4">
           <h2 id="h-ai" class="text-xl font-semibold">AI summary</h2>
@@ -652,7 +623,7 @@
             </button>
           {/if}
         </div>
-        <div class="min-h-[130px]">
+        <div class="min-h-[160px]">
           {#if spent === 0 && total.income === 0}
             <p class="text-ink-2">Nothing to summarize in {monthName}.</p>
           {:else if writing === month}
@@ -685,28 +656,11 @@
         </div>
       </section>
 
-      <!-- Insights and targets are about today, so they show for this month only -->
+      <!-- About today, so for this month only. Insights come last: they arrive last. -->
       {#if month === current}
-        <SmartInsights userId={user.id} />
         <MonthTargets userId={user.id} />
+        <SmartInsights userId={user.id} />
       {/if}
-
-      <section class="pt-10" aria-label="Export {monthName}">
-        <div class="flex gap-6">
-          <button
-            type="button"
-            class="action"
-            disabled={exporting}
-            on:click={() => exportMonth(writeCSV)}>Export CSV</button
-          >
-          <button
-            type="button"
-            class="action"
-            disabled={exporting}
-            on:click={() => exportMonth(writePDF)}>Export PDF</button
-          >
-        </div>
-      </section>
     </div>
   {/if}
 </div>

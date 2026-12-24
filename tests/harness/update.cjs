@@ -128,12 +128,15 @@ async function phone(browser, port, size = {}) {
   const proxy = await serve(port);
   const { mock, session, STORAGE_KEY, SUPA } = fixtures(proxy.base);
   const context = await browser.newContext({ ...PHONE, ...size });
-  const net = { cut: false, rejected: false, posts: 0 };
+  // ahead: whether Month can read the other pages ahead of their first visit
+  const net = { cut: false, rejected: false, posts: 0, ahead: true };
   await mock(context);
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => !localStorage.getItem("test-offline") }));
   await context.route(proxy.base + "/api/transactions", (r) => { net.posts++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {} }) }); });
   await context.route(SUPA + "/auth/v1/token**", (r) => (net.rejected ? r.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token: Refresh Token Not Found" }) }) : r.fallback()));
   await context.route((url) => url.hostname.endsWith("supabase.co") || url.pathname.startsWith("/api/"), (r) => (net.cut ? r.abort("internetdisconnected") : r.fallback()));
+  const ofOtherPages = (url) => url.pathname.endsWith("/investment_snapshots") || url.searchParams.get("select")?.includes("monthly_limit") || /^\/api\/(reports|insights|ai-summary)/.test(url.pathname);
+  await context.route(ofOtherPages, (r) => (net.ahead ? r.fallback() : r.abort("internetdisconnected")));
 
   const self = { proxy, net, context, page: null };
   // Every open is a new tab, as after closing the app
@@ -199,9 +202,12 @@ async function signedOut(browser) {
 
 async function offline(browser) {
   const p = await phone(browser, 4176);
+  // The signal went before Month had read the other pages
+  p.net.ahead = false;
   const figure = await p.signIn();
   await p.expire();
   await p.offline(true);
+  p.net.ahead = true;
 
   await p.open("/");
   const stored = await p.figure(4000);
@@ -239,25 +245,30 @@ async function offline(browser) {
   await p.close();
 }
 
-// Budgets, Reports and Settings opened once with a connection
+// Budgets, Reports and Settings: first only read ahead by Month, then opened once with a connection
 async function pagesKept(browser) {
   const p = await phone(browser, 4183);
   await p.signIn();
+  const whole = async (when, path, ...texts) => {
+    await p.open(path);
+    const shown = [];
+    for (const text of texts) shown.push(await p.shows(text));
+    check("offline, " + when + ": " + path + " shows what this device kept", shown.every(Boolean) && (await p.page.getByText("Couldn't load").count()) === 0, JSON.stringify(shown));
+  };
+  const all = async (when) => {
+    await p.offline(true);
+    await whole(when, "/budgets", "in all budgets", "No limit yet");
+    await whole(when, "/reports", "Everything", "Saved this month", "Transport is steady", "Pengeluaran bulan ini");
+    await whole(when, "/settings", "Invested assets");
+  };
+  await all("only Month opened");
+  await p.offline(false);
   for (const path of ["/budgets", "/reports", "/settings"]) {
     await p.open(path);
     await p.page.waitForLoadState("networkidle");
     await sleep(500);
   }
-  await p.offline(true);
-  const whole = async (path, ...texts) => {
-    await p.open(path);
-    const shown = [];
-    for (const text of texts) shown.push(await p.shows(text));
-    check("offline, opened before: " + path + " shows what this device kept", shown.every(Boolean) && (await p.page.getByText("Couldn't load").count()) === 0, JSON.stringify(shown));
-  };
-  await whole("/budgets", "in all budgets", "No limit yet");
-  await whole("/reports", "Everything", "Saved this month", "Transport is steady", "Pengeluaran bulan ini");
-  await whole("/settings", "Invested assets");
+  await all("opened before");
   check("offline, opened before: Settings has the name in its form", (await p.page.locator("#full-name").inputValue()).startsWith("Pengguna Uji"));
 
   // The answer of the server arrives after signing out

@@ -10,21 +10,18 @@
     readMonth,
     type MonthRow,
   } from "$lib/services/monthData";
+  import {
+    fetchBudgets,
+    type Budget,
+    type BudgetCategory,
+    type Budgets,
+  } from "$lib/services/pageData";
   import { listPendingTransactions } from "$lib/services/sync";
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
   import { toast } from "$lib/stores/toast";
   import BigFigure from "$lib/components/BigFigure.svelte";
   import { displayFontReady, fitStyle, shapeFor } from "$lib/utils/elasticType";
   import { localMonthString } from "$lib/utils/localDate";
-
-  type Category = { id: string; name: string; archived?: boolean };
-  type Budget = {
-    category_id: string;
-    monthly_limit: number;
-    alert_threshold: number;
-    categories: { name: string } | null;
-  };
-  type Stored = { categories: Category[]; budgets: Budget[] };
 
   // Limits have no history, so the page is always about this month
   const now = new Date();
@@ -37,7 +34,7 @@
   const SEND_TIMEOUT_MS = 15000;
 
   let user: { id: string } | null = null;
-  let categories: Category[] = [];
+  let categories: BudgetCategory[] = [];
   /** What the page shows */
   let budgets: Budget[] = [];
   /** What the server has */
@@ -166,7 +163,7 @@
       }
 
       const [stored] = await Promise.all([
-        readPageCache<Stored>(user.id, "budgets"),
+        readPageCache<Budgets>(user.id, "budgets"),
         showStoredMonth(),
       ]);
       if (disposed) return;
@@ -210,25 +207,16 @@
   async function load() {
     if (!user || !navigator.onLine) return;
     const editsBefore = edits;
-    const [categoryAnswer, budgetAnswer, monthRows] = await Promise.all([
-      supabase
-        .from("categories")
-        .select("id, name, archived")
-        .eq("user_id", user.id)
-        .eq("type", "expense")
-        .order("name"),
-      supabase
-        .from("budgets")
-        .select("category_id, monthly_limit, alert_threshold, categories(name)")
-        .eq("user_id", user.id),
+    const [answer, monthRows] = await Promise.all([
+      fetchBudgets(user.id),
       fetchMonth(user.id, month),
     ]);
     await showMonth(monthRows);
-    if (!categoryAnswer.data || !budgetAnswer.data) return;
-    categories = categoryAnswer.data;
+    if (!answer) return;
+    categories = answer.categories;
     // An answer from before a change does not undo it
     if (edits === editsBefore && !sending) {
-      saved = budgets = budgetAnswer.data as unknown as Budget[];
+      saved = budgets = answer.budgets;
     }
     loaded = monthKnown;
     store();
@@ -236,7 +224,7 @@
 
   function store() {
     if (user)
-      writePageCache<Stored>(user.id, "budgets", {
+      writePageCache<Budgets>(user.id, "budgets", {
         categories,
         budgets: saved,
       });
@@ -379,7 +367,7 @@
   }
 
   // Starts at one and a half times what is spent, and opens to be changed
-  async function setLimit(category: Category) {
+  async function setLimit(category: BudgetCategory) {
     const spent = spentIn[category.id] ?? 0;
     change([
       ...budgets,

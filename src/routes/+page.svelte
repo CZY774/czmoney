@@ -18,6 +18,7 @@
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
   import TransactionForm from "$lib/components/TransactionForm.svelte";
   import { loadCategories } from "$lib/services/categories";
+  import { preparePages } from "$lib/services/pageData";
   import {
     applySavedRow,
     dayTotals,
@@ -454,7 +455,10 @@
       loading = false;
       if (!user) return;
 
-      void openMonth(month);
+      // The other pages wait until this one is there
+      void openMonth(month).then(() => {
+        if (!disposed && user) return preparePages(user.id);
+      });
       void loadCategories(user.id).then((list) => (categories = list));
       void loadChecklist(user.id);
 

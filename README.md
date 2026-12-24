@@ -33,11 +33,11 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Smart insights endpoint for budget alerts, spending projection, and savings target checks.
 - AI monthly summary using Google Gemini, with cached summaries and stale-data indication.
 - Reports: twelve months as their first letters, as tall as what was spent. Tap a letter or drag over them to choose a month, tap a category to see its year. The arrows and the month name reach older years, twelve months at a time. The usual month is the middle one of the months that are over. Income, what is left of it and the savings target only show for a month with income. Transactions that are not synced count.
-- Below them on Reports: the AI summary, CSV and PDF export of the chosen month and, for the current month, Insights, spending pace against the day of the month, expense so far this year against the same period last year, and the 4% rule.
+- Below them on Reports: CSV and PDF export and the AI summary of the chosen month and, for the current month, Insights, spending pace against the day of the month, expense so far this year against the same period last year, and the 4% rule.
 - Supabase Realtime subscriptions for transaction refresh.
 - Basic PWA support through a SvelteKit service worker, web manifest, and app icons. The page never reloads on its own: when a new version is ready a toast offers Refresh, and without a tap it takes over once the app is closed.
 - Opens without a connection, or when the server takes longer than 3 seconds: the service worker keeps the pages Month, Budgets, Reports, Settings and Sign in. An expired session does not sign anyone out while the auth server cannot be reached. What was never loaded on this device says so, and loads when the connection returns.
-- Offline viewing: every month opened on this device is kept in IndexedDB per account, and so is what Budgets, Reports and Settings last showed. The pages open with it at once and refresh it in the background. Signing out deletes all of it, also without a connection. The add form keeps the category list from the last online visit to Month, also in IndexedDB.
+- Offline viewing: every month opened on this device is kept in IndexedDB per account, and so is what Budgets, Reports and Settings last showed. The pages open with it at once and refresh it in the background. After signing in, Month reads what this device does not have yet of the other pages, once. Signing out deletes all of it, also without a connection. The add form keeps the category list from the last online visit to Month, also in IndexedDB.
 - Offline queue for transaction create and update operations. A save made online is queued too when it gets no usable answer: the request fails, runs past 15 seconds, gets a 502, 503 or 504, or the session cannot be refreshed within 5 seconds. Those saves retry after 15, 30 and 60 seconds, then every 120 seconds, and when the app comes back to the foreground. Until they reach the server, the transaction list shows them with "Not synced" and without Edit or Delete. Other errors are not retried on their own: in the form they remove the row and show the error, and in the queue they wait in Settings for Retry or Discard.
 - Toasts: one at a time, above the bottom bar on phones and at the bottom right from 768px. A toast stays for 1 second, or 8 seconds for errors and toasts with a button, and a tap dismisses it. Saving a transaction while online shows no toast; the new or edited row is highlighted instead.
 - Confirmation dialogs, onboarding modal, empty states, and setup checklist.
@@ -61,7 +61,7 @@ src/
     config/            Validation, timeout, and cache constants
     middleware/        Server-side auth helper
     security/          Rate limiting and validation helpers
-    services/          Supabase, sync, category cache, realtime, PDF, update, and error services
+    services/          Supabase, sync, page data, category cache, realtime, PDF, update, and error services
     stores/            Toast store
     types/             App and database TypeScript types
     utils/             Idempotency, performance, and idle logout helpers

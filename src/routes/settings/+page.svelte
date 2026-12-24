@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { supabase, getSignedInUser, signOut } from "$lib/services/supabase";
+  import {
+    fetchProfile,
+    fetchSnapshots,
+    type Profile,
+    type Settings,
+    type Snapshot,
+  } from "$lib/services/pageData";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -18,7 +25,7 @@
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
 
   let user: { id: string; email?: string } | null = null;
-  let profile = {
+  let profile: Profile = {
     full_name: "",
     monthly_income: "",
     savings_target: "",
@@ -37,7 +44,7 @@
   let isOffline = false;
 
   // Invested assets: dated snapshots for the 4% rule on Reports
-  let snapshots: Array<{ id: string; as_of: string; amount: number }> = [];
+  let snapshots: Snapshot[] = [];
   let snapshot = { amount: "", as_of: localDateString(new Date()) };
   let snapshotSaving = false;
   let showDeleteSnapshotConfirm = false;
@@ -55,7 +62,7 @@
 
   function saveSettingsCache() {
     if (!user || !profileLoaded || !snapshotsLoaded) return;
-    writePageCache(user.id, "settings", {
+    writePageCache<Settings>(user.id, "settings", {
       profile: { ...profile },
       snapshots: [...snapshots],
     });
@@ -90,10 +97,7 @@
 
       // The sync status is on this device too, so both are there at the first paint
       const [cached] = await Promise.all([
-        readPageCache<{
-          profile: typeof profile;
-          snapshots: typeof snapshots;
-        }>(user.id, "settings"),
+        readPageCache<Settings>(user.id, "settings"),
         loadSyncStatus(),
       ]);
       if (disposed) return;
@@ -130,30 +134,17 @@
 
   async function loadProfile() {
     if (!user || !navigator.onLine) return;
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    // PGRST116: no profile row yet, so the empty form is right
-    if (!error || error.code === "PGRST116") profileLoaded = true;
-    if (data) {
-      const fresh = {
-        full_name: data.full_name || "",
-        monthly_income: data.monthly_income || "",
-        savings_target: data.savings_target || "",
-        preferred_currency: data.preferred_currency || "IDR",
-      };
-      if (
-        profileFromCache === null ||
-        JSON.stringify(profile) === profileFromCache
-      ) {
-        profile = fresh;
-      }
-      profileFromCache = null;
-      saveSettingsCache();
+    const fresh = await fetchProfile(user.id);
+    if (!fresh) return;
+    profileLoaded = true;
+    if (
+      profileFromCache === null ||
+      JSON.stringify(profile) === profileFromCache
+    ) {
+      profile = fresh;
     }
+    profileFromCache = null;
+    saveSettingsCache();
   }
 
   async function loadSyncStatus() {
@@ -237,14 +228,9 @@
 
   async function loadSnapshots() {
     if (!user || !navigator.onLine) return;
-    const { data } = await supabase
-      .from("investment_snapshots")
-      .select("id, as_of, amount")
-      .eq("user_id", user.id)
-      .order("as_of", { ascending: false });
-
-    if (data) {
-      snapshots = data;
+    const fresh = await fetchSnapshots(user.id);
+    if (fresh) {
+      snapshots = fresh;
       snapshotsLoaded = true;
       saveSettingsCache();
     }
