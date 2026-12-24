@@ -5,6 +5,7 @@
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
   import KeepSpend from "$lib/components/KeepSpend.svelte";
+  import PageFrame from "$lib/components/PageFrame.svelte";
   import {
     fetchProfile,
     fetchSnapshots,
@@ -39,6 +40,8 @@
   let user: { id: string; email?: string } | null = null;
   let offline = false;
   let loading = true;
+  let innerWidth = 0;
+  $: wide = innerWidth >= 1024;
   // Nothing before this device was read: it takes a moment
   let deviceRead = false;
 
@@ -412,273 +415,279 @@
   <title>Settings - CZmoneY</title>
 </svelte:head>
 
-<div
-  class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
->
-  <section class="min-w-0" aria-labelledby="h-settings">
-    <div class="flex min-h-11 items-center justify-between gap-4">
-      <h1 id="h-settings">Settings</h1>
-      <button type="button" class="action" on:click={logOut}>Log out</button>
-    </div>
-    <p class="caption truncate">{user?.email ?? ""}</p>
+<svelte:window bind:innerWidth />
 
-    {#if deviceRead && pending.length > 0}
-      <section
-        class="waiting"
-        aria-labelledby="h-waiting"
-        transition:slide={{ duration: calm() ? 0 : 200 }}
-      >
-        <div class="flex min-h-11 items-center justify-between gap-4">
-          <h2 id="h-waiting">{pending.length} not sent yet</h2>
-          <button
-            type="button"
-            class="action"
-            disabled={syncing || offline}
-            on:click={syncNow}>{syncing ? "Syncing" : "Sync now"}</button
-          >
-        </div>
-        <p class="text-sm text-ink-2">
-          {offline
-            ? "You are offline. They stay on this device and go out by themselves later."
-            : "They stay on this device until they are sent."}
-        </p>
-        <ul>
-          {#each pending as item (item.id)}
-            <li class="py-2.5">
-              <p class="flex justify-between gap-4">
-                <span class="min-w-0 break-words">{nameOf(item)}</span>
-                {#if item.action !== "delete"}
-                  <span class="flex-none"
-                    >{digits(Number(item.data.amount))}</span
-                  >
-                {/if}
-              </p>
-              <p class="text-sm break-words text-ink-2">{stateOf(item)}</p>
-              <div class="flex gap-6">
-                <button
-                  type="button"
-                  class="action"
-                  disabled={offline || retrying === item.id}
-                  on:click={() => retry(item.id)}>Retry</button
-                >
-                <button
-                  type="button"
-                  class="action"
-                  on:click={() => discard(item)}>Discard</button
-                >
-              </div>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if !profileLoaded && !loading}
-      <p class="max-w-prose py-10 text-ink-2">
-        Couldn't load your income and target. Check your connection.
-      </p>
-    {:else if deviceRead}
-      {#if !profileLoaded || saved.monthly_income > 0}
-        <p class="caption pt-3">To spend each month, in Rp</p>
-        <BigFigure
-          class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36"
-          value={profileLoaded ? digits(Math.max(0, left)) : ""}
-          spoken={profileLoaded ? `Rp ${digits(Math.max(0, left))}` : "Loading"}
-          {instant}
-        />
-        <p class="caption">
-          {#if !profileLoaded}
-            &nbsp;
-          {:else if left < 0}
-            You want to keep more than comes in.
-          {:else}
-            Rp {digits(left / lastDay)} a day in {monthName}
-          {/if}
-        </p>
-        <KeepSpend
-          {income}
-          {target}
-          disabled={offline || !profileLoaded}
-          on:move={({ detail }) => move(detail)}
-          on:done={({ detail }) => moved(detail)}
-        />
-        <p class="line">
-          <span class="text-foreground"
-            >{target ? `Keep ${digits(target)}` : "Keeping nothing yet"}</span
-          >
-          <span>{percent} of {digits(income)}</span>
-        </p>
-      {:else}
-        <p class="say">
-          What comes in each month? Reports then shows how fast it goes, and
-          what is left to keep.
-        </p>
-      {/if}
-
-      {#if profileLoaded}
-        <div class="fields">
-          <label
-            >Comes in each month<input
-              id="monthly-income"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              value={income ? digits(income) : ""}
-              disabled={offline}
-              on:input={(e) => type("monthly_income", e)}
-              on:change={() => saveProfile()}
-            /></label
-          >
-          <label
-            >Keep each month<input
-              id="savings-target"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              value={target ? digits(target) : ""}
-              disabled={offline}
-              on:input={(e) => type("savings_target", e)}
-              on:change={() => saveProfile()}
-            /></label
-          >
-        </div>
-        <p class="pt-3 text-sm text-ink-2">
-          {#if offline}
-            Changing these needs a connection.
-          {:else if saved.monthly_income > 0}
-            Drag the line between the words, or type. It is saved when you let
-            go.
-          {/if}
-        </p>
-      {/if}
-    {/if}
-  </section>
-
-  <section class="min-w-0 pt-12 wide:pt-0" aria-labelledby="h-invested">
-    <div class="flex min-h-11 items-center justify-between gap-4">
-      <h2 id="h-invested">Invested</h2>
-      {#if snapshotsLoaded}
+{#snippet waiting()}
+  {#if deviceRead && pending.length > 0}
+    <section
+      class="waiting"
+      aria-labelledby="h-waiting"
+      transition:slide={{ duration: calm() ? 0 : 200 }}
+    >
+      <div class="flex min-h-11 items-center justify-between gap-4">
+        <h2 id="h-waiting">{pending.length} not sent yet</h2>
         <button
           type="button"
           class="action"
-          bind:this={addButton}
+          disabled={syncing || offline}
+          on:click={syncNow}>{syncing ? "Syncing" : "Sync now"}</button
+        >
+      </div>
+      <p class="text-sm text-ink-2">
+        {offline
+          ? "You are offline. They stay on this device and go out by themselves later."
+          : "They stay on this device until they are sent."}
+      </p>
+      <ul>
+        {#each pending as item (item.id)}
+          <li class="py-2.5">
+            <p class="flex justify-between gap-4">
+              <span class="min-w-0 break-words">{nameOf(item)}</span>
+              {#if item.action !== "delete"}
+                <span class="flex-none">{digits(Number(item.data.amount))}</span
+                >
+              {/if}
+            </p>
+            <p class="text-sm break-words text-ink-2">{stateOf(item)}</p>
+            <div class="flex gap-6">
+              <button
+                type="button"
+                class="action"
+                disabled={offline || retrying === item.id}
+                on:click={() => retry(item.id)}>Retry</button
+              >
+              <button
+                type="button"
+                class="action"
+                on:click={() => discard(item)}>Discard</button
+              >
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet editor(record: Snapshot | null)}
+  <form
+    class="editor"
+    transition:slide={{ duration: calm() ? 0 : 200 }}
+    on:submit|preventDefault={saveSnapshot}
+  >
+    <div class="fields">
+      <label
+        >Worth, in Rp<input
+          id="snapshot-amount"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          required
+          value={draft.amount ? digits(draft.amount) : ""}
           disabled={offline}
-          aria-expanded={open === "new"}
-          on:click={() => edit("new")}>Add</button
+          on:input={(e) =>
+            (draft.amount = typedAmount(e.currentTarget, MAX_DIGITS))}
+        /></label
+      >
+      <label
+        >On<input
+          id="snapshot-date"
+          type="date"
+          required
+          bind:value={draft.as_of}
+          disabled={offline}
+        /></label
+      >
+    </div>
+    <div class="flex gap-6 pt-2">
+      <button class="action" disabled={offline || busy}
+        >{busy ? "Saving" : "Save"}</button
+      >
+      {#if record}
+        <button
+          type="button"
+          class="action"
+          disabled={offline || busy}
+          aria-label="Remove {dateOf(record.as_of)}"
+          on:click={() => removeSnapshot(record)}>Remove</button
+        >
+      {:else}
+        <button type="button" class="action" on:click={() => (open = "")}
+          >Cancel</button
         >
       {/if}
     </div>
+  </form>
+{/snippet}
 
-    {#snippet editor(record: Snapshot | null)}
-      <form
-        class="editor"
-        transition:slide={{ duration: calm() ? 0 : 200 }}
-        on:submit|preventDefault={saveSnapshot}
-      >
-        <div class="fields">
-          <label
-            >Worth, in Rp<input
-              id="snapshot-amount"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              required
-              value={draft.amount ? digits(draft.amount) : ""}
-              disabled={offline}
-              on:input={(e) =>
-                (draft.amount = typedAmount(e.currentTarget, MAX_DIGITS))}
-            /></label
-          >
-          <label
-            >On<input
-              id="snapshot-date"
-              type="date"
-              required
-              bind:value={draft.as_of}
-              disabled={offline}
-            /></label
-          >
-        </div>
-        <div class="flex gap-6 pt-2">
-          <button class="action" disabled={offline || busy}
-            >{busy ? "Saving" : "Save"}</button
-          >
-          {#if record}
-            <button
-              type="button"
-              class="action"
-              disabled={offline || busy}
-              aria-label="Remove {dateOf(record.as_of)}"
-              on:click={() => removeSnapshot(record)}>Remove</button
-            >
-          {:else}
-            <button type="button" class="action" on:click={() => (open = "")}
-              >Cancel</button
-            >
-          {/if}
-        </div>
-      </form>
-    {/snippet}
+<PageFrame labelledby="h-settings">
+  <div class="who">
+    <h1 id="h-settings">Settings</h1>
+    <button type="button" class="action" on:click={logOut}>Log out</button>
+    <p class="caption truncate">{user?.email ?? ""}</p>
+  </div>
 
-    {#if snapshotsLoaded}
-      {#if open === "new"}{@render editor(null)}{/if}
-      <ul bind:clientWidth={width}>
-        {#each records as record, i (record.id)}
-          <li>
-            <button
-              type="button"
-              class="record"
-              aria-expanded={open === record.id}
-              aria-label="Rp {digits(record.amount)} on {dateOf(record.as_of)}"
-              on:click={() => edit(record.id)}
-            >
-              <span
-                class="amount"
-                class:latest={i === 0}
-                style:height="{i ? SMALL : TALL}px"
-                ><b style={record.style}>{digits(record.amount)}</b></span
-              >
-              <span class="line">
-                <span class="text-foreground">{dateOf(record.as_of)}</span>
-                <span>{record.change}</span>
-              </span>
-            </button>
-            {#if open === record.id}{@render editor(record)}{/if}
-          </li>
-        {:else}
-          <li class="caption">Nothing written down yet.</li>
-        {/each}
-      </ul>
-    {:else if !loading}
+  <!-- Beside the figure there is no room above it -->
+  {#if !wide}{@render waiting()}{/if}
+
+  {#if !profileLoaded && !loading}
+    <p class="max-w-prose py-10 text-ink-2">
+      Couldn't load your income and target. Check your connection.
+    </p>
+  {:else if deviceRead}
+    {#if !profileLoaded || saved.monthly_income > 0}
+      <p class="caption pt-3 wide:pt-0">To spend each month, in Rp</p>
+      <BigFigure
+        class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:h-[clamp(104px,21.5dvh,270px)]"
+        value={profileLoaded ? digits(Math.max(0, left)) : ""}
+        spoken={profileLoaded ? `Rp ${digits(Math.max(0, left))}` : "Loading"}
+        {instant}
+      />
       <p class="caption">
-        Couldn't load your investments. Check your connection.
+        {#if !profileLoaded}
+          &nbsp;
+        {:else if left < 0}
+          You want to keep more than comes in.
+        {:else}
+          Rp {digits(left / lastDay)} a day in {monthName}
+        {/if}
+      </p>
+      <KeepSpend
+        {income}
+        {target}
+        disabled={offline || !profileLoaded}
+        on:move={({ detail }) => move(detail)}
+        on:done={({ detail }) => moved(detail)}
+      />
+      <p class="line">
+        <span class="text-foreground"
+          >{target ? `Keep ${digits(target)}` : "Keeping nothing yet"}</span
+        >
+        <span>{percent} of {digits(income)}</span>
+      </p>
+    {:else}
+      <p class="say">
+        What comes in each month? Reports then shows how fast it goes, and what
+        is left to keep.
       </p>
     {/if}
-    <p class="max-w-prose pt-3 text-sm text-ink-2">
-      Write down what your investments are worth now and then. Reports holds the
-      latest against 25 times what you spend in a year.
-    </p>
-    {#if deviceRead && pending.length === 0}
-      <p class="pt-10 text-sm text-ink-2">
+
+    {#if profileLoaded}
+      <div class="fields">
+        <label
+          >Comes in each month<input
+            id="monthly-income"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            value={income ? digits(income) : ""}
+            disabled={offline}
+            on:input={(e) => type("monthly_income", e)}
+            on:change={() => saveProfile()}
+          /></label
+        >
+        <label
+          >Keep each month<input
+            id="savings-target"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            value={target ? digits(target) : ""}
+            disabled={offline}
+            on:input={(e) => type("savings_target", e)}
+            on:change={() => saveProfile()}
+          /></label
+        >
+      </div>
+      <p class="pt-3 text-sm text-ink-2">
         {#if offline}
-          You are offline. What you add stays on this device until it can be
-          sent.
-        {:else}
-          Every transaction is sent.{lastSync
-            ? ` The last one that had to wait went out on ${new Date(
-                lastSync,
-              ).toLocaleString("en-GB", {
-                day: "numeric",
-                month: "long",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}.`
-            : ""}
+          Changing these needs a connection.
+        {:else if saved.monthly_income > 0}
+          Drag the line between the words, or type. It is saved when you let go.
         {/if}
       </p>
     {/if}
-  </section>
-</div>
+  {/if}
+
+  <svelte:fragment slot="side">
+    {#if wide}{@render waiting()}{/if}
+    <section class="pt-12 wide:pt-2" aria-labelledby="h-invested">
+      <div class="flex min-h-11 items-center justify-between gap-4">
+        <h2 id="h-invested">Invested</h2>
+        {#if snapshotsLoaded}
+          <button
+            type="button"
+            class="action"
+            bind:this={addButton}
+            disabled={offline}
+            aria-expanded={open === "new"}
+            on:click={() => edit("new")}>Add</button
+          >
+        {/if}
+      </div>
+
+      {#if snapshotsLoaded}
+        {#if open === "new"}{@render editor(null)}{/if}
+        <ul bind:clientWidth={width}>
+          {#each records as record, i (record.id)}
+            <li>
+              <button
+                type="button"
+                class="record"
+                aria-expanded={open === record.id}
+                aria-label="Rp {digits(record.amount)} on {dateOf(
+                  record.as_of,
+                )}"
+                on:click={() => edit(record.id)}
+              >
+                <span
+                  class="amount"
+                  class:latest={i === 0}
+                  style:height="{i ? SMALL : TALL}px"
+                  ><b style={record.style}>{digits(record.amount)}</b></span
+                >
+                <span class="line">
+                  <span class="text-foreground">{dateOf(record.as_of)}</span>
+                  <span>{record.change}</span>
+                </span>
+              </button>
+              {#if open === record.id}{@render editor(record)}{/if}
+            </li>
+          {:else}
+            <li class="caption">Nothing written down yet.</li>
+          {/each}
+        </ul>
+      {:else if !loading}
+        <p class="caption">
+          Couldn't load your investments. Check your connection.
+        </p>
+      {/if}
+      <p class="max-w-prose pt-3 text-sm text-ink-2">
+        Write down what your investments are worth now and then. Reports holds
+        the latest against 25 times what you spend in a year.
+      </p>
+      {#if deviceRead && pending.length === 0}
+        <p class="pt-10 text-sm text-ink-2">
+          {#if offline}
+            You are offline. What you add stays on this device until it can be
+            sent.
+          {:else}
+            Every transaction is sent.{lastSync
+              ? ` The last one that had to wait went out on ${new Date(
+                  lastSync,
+                ).toLocaleString("en-GB", {
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}.`
+              : ""}
+          {/if}
+        </p>
+      {/if}
+    </section>
+  </svelte:fragment>
+</PageFrame>
 
 <style>
   h1,
@@ -699,6 +708,33 @@
     font-size: 20px;
     line-height: 1.35;
     text-wrap: pretty;
+  }
+
+  .who {
+    display: grid;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    column-gap: 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .who p {
+    grid-column: 1 / -1;
+  }
+
+  @media (width >= 64rem) {
+    .who {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .who p {
+      grid-area: 1 / 2;
+    }
+
+    .who button {
+      grid-area: 1 / 3;
+    }
   }
 
   .waiting {

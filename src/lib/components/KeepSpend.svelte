@@ -226,4 +226,12 @@
       height: 200px;
     }
   }
+
+  /* What is left of the screen */
+  @media (width >= 64rem) {
+    .split {
+      height: auto;
+      min-height: 80px;
+    }
+  }
 </style>

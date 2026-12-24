@@ -262,6 +262,20 @@ async function fresh(browser) {
   await t.context.close();
 }
 
+// From 1024px: the words take what is left of the screen, the rest stands beside them
+async function beside(browser) {
+  const t = await open(browser, { width: 1440, height: 900 });
+  const at = () => t.page.evaluate(() => { const r = (e) => e && e.getBoundingClientRect(); const frame = r(document.querySelector(".figures")), split = r(document.querySelector(".split")), out = r([...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Log out")), title = r(document.querySelector("#h-settings")), figure = r(document.querySelector(".figure")); return { split: Math.round(split.height), invested: r(document.querySelector("#h-invested")).left > split.right, waiting: r(document.querySelector("#h-waiting"))?.left > split.right, out: Math.abs(out.top + out.height / 2 - title.top - title.height / 2) < 4 && out.right < split.right, figure: Math.round(figure.top), down: document.documentElement.scrollHeight - innerHeight, inside: frame.bottom <= innerHeight + 1 }; });
+  const before = await at();
+  check("the words fill the screen and Invested stands beside them", before.split > 200 && before.invested && before.out && before.down <= 0 && before.inside, JSON.stringify(before));
+  await t.page.evaluate(() => new Promise((done) => { const q = indexedDB.open("keyval-store"); q.onsuccess = () => { const x = q.result.transaction("keyval", "readwrite"); x.objectStore("keyval").put({ id: "pending_1", action: "create", data: { txn_date: "2026-01-05", type: "expense", amount: 28000, description: "Kopi susu" }, retryCount: 1, idempotencyKey: "key-1", timestamp: 1000, lastFailure: "server", lastError: "Invalid category" }, "pending_1"); x.oncomplete = () => done(); }; }));
+  await t.page.evaluate(() => window.dispatchEvent(new CustomEvent("syncStatusChanged")));
+  await t.page.locator("#h-waiting").waitFor({ timeout: 6000 }).catch(() => {});
+  const after = await at();
+  check("what is not sent stands beside the figure and does not push it", after.waiting && after.figure === before.figure && after.split === before.split && (await t.page.locator("#h-waiting").count()) === 1, JSON.stringify(after));
+  await t.context.close();
+}
+
 async function waiting(browser) {
   const queue = [["pending_1", "create", { txn_date: day(1), type: "expense", amount: 28000, description: "Kopi susu", category_id: "c3" }, 0], ["pending_2", "update", { id: "t2", txn_date: day(2), type: "expense", amount: 412500, description: "Belanja mingguan dan ketel baru yang namanya cukup panjang", category_id: "c3" }, 2]].map(([id, action, data, retryCount], i) => ({ id, action, data, retryCount, idempotencyKey: "key-" + id, timestamp: 1000 + i, lastFailure: retryCount ? "server" : undefined, lastError: retryCount ? "Invalid category" : undefined }));
   const t = await open(browser, { queue: [], kept: undefined });
@@ -378,7 +392,7 @@ async function sizes(browser) {
   const warm = await browser.newPage();
   for (const path of ["/", "/settings"]) await warm.goto(BASE + path, { waitUntil: "networkidle" });
   await warm.close();
-  const cases = { reading, dragging, typing, invested, offline, fresh, waiting, kept, leaving, moving, sizes };
+  const cases = { reading, dragging, typing, invested, offline, fresh, waiting, kept, leaving, moving, beside, sizes };
   const names = Object.keys(cases);
   const run = (name) => cases[name](browser).catch((e) => check(name + " stopped", false, e.message.split("\\n")[0]));
   const chosen = process.env.ONLY ? process.env.ONLY.split(",") : names;
