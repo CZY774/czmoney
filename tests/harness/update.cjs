@@ -3,6 +3,8 @@
 // Usage: npm run build, npx vite preview --port 4173, then node update.cjs
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const http = require("http");
+const { readdirSync } = require("fs");
+const ROUTES = require("path").join(__dirname, "../../src/routes");
 
 const TARGET = new URL(process.env.BASE_URL || "http://localhost:4173");
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" };
@@ -197,6 +199,34 @@ async function signedOut(browser) {
   check("offline, signed out: the landing page opens", landing && p.answer === "200 worker", p.answer);
   await p.open("/auth/login");
   check("offline, signed out: Sign in opens", (await p.field()) && p.answer === "200 worker", p.answer);
+  // A page that is added later has to be stored too
+  const pages = readdirSync(ROUTES, { recursive: true }).filter((file) => file.endsWith("+page.svelte")).map((file) => "/" + file.replace(/\/?\+page\.svelte$/, ""));
+  const missing = [];
+  for (const path of pages) {
+    await p.open(path);
+    if (p.answer !== "200 worker") missing.push(path + " " + p.answer);
+  }
+  check("offline: every page in src/routes opens", pages.length >= 8 && missing.length === 0, pages.length + " pages " + missing.join(", "));
+  await p.open("/auth/logn");
+  check("offline, signed out: an address that does not exist gets the error page", p.answer === "404 worker" && (await p.shows("Sign in is the closest.")), p.answer);
+  await p.close();
+}
+
+// Addresses that are not a page of the app, signed in
+async function otherAddresses(browser) {
+  const p = await phone(browser, 4184);
+  const figure = await p.signIn();
+  await p.offline(true);
+  await p.open("/budgtes");
+  const closest = await p.shows("Budgets is the closest.");
+  await p.page.locator(".way-out").click().catch(() => {});
+  check("offline: a mistyped address offers the closest page, and a tap opens it", closest && (await p.shows("in all budgets")) && p.path() === "/budgets", p.answer + " " + p.path());
+  await p.open("/old/2024/budgtes");
+  check("offline: also with three parts", p.answer === "404 worker" && (await p.shows("Budgets is the closest.")), p.answer);
+  await p.open("/transactions");
+  check("offline: /transactions opens Month", (await p.figure(4000)) === figure && p.path() === "/", p.answer + " " + p.path());
+  await p.open("/budgets/");
+  check("offline: a slash at the end does no harm", (await p.shows("in all budgets")) && p.path() === "/budgets", p.answer + " " + p.path());
   await p.close();
 }
 
@@ -312,8 +342,8 @@ async function slowServer(browser) {
   p.proxy.slow = 6000;
   await p.open("/");
   check("server slower than 3 seconds: the stored page opens", p.answer === "200 worker" && p.took >= 2900 && p.took < 5000 && (await p.figure()) === figure, p.answer + " after " + p.took + " ms");
-  await p.open("/auth/register");
-  check("a page that is not stored waits for the server", p.answer.startsWith("200") && p.took >= 5900 && (await p.field()), p.answer + " after " + p.took + " ms");
+  await p.open("/budgtes");
+  check("an address that is not stored waits for the server", p.answer.startsWith("404") && p.took >= 5900, p.answer + " after " + p.took + " ms");
   await p.close();
 }
 
@@ -373,7 +403,7 @@ async function idleOffline(browser) {
 async function main() {
   // Nothing may reach the real Supabase, also when a mock is missing
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXE || undefined, args: ["--host-resolver-rules=MAP *.supabase.co ~NOTFOUND"] });
-  const cases = { updates, signedOut, offline, pagesKept, silent, slowServer, rejected, logOutOffline, logOutSilent, idleOffline };
+  const cases = { updates, signedOut, otherAddresses, offline, pagesKept, silent, slowServer, rejected, logOutOffline, logOutSilent, idleOffline };
   await Promise.all(Object.entries(cases).map(([name, run]) => run(browser).catch((e) => check(name + " stopped", false, e.message.split("\n")[0]))));
   await browser.close();
   console.log("pageerrors:", JSON.stringify(errors));
