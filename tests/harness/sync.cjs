@@ -110,9 +110,9 @@ eval(src + `
 
   // 7
   await page.locator('a[aria-label="Settings"]').first().click();
-  await page.getByRole("heading", { name: "Offline sync" }).waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "1 not sent yet" }).waitFor({ timeout: 10000 });
   const row7 = await seen("Harness offline item", 6000);
-  const amountOk = (await page.getByText(/Rp\\s12\\.345/).count()) > 0;
+  const amountOk = (await page.getByText("12.345", { exact: true }).count()) > 0;
   const failedLine = await page.getByText(/Failed \\d+ times?/).first().innerText().catch(() => "");
   check("7 settings row with amount", row7 && amountOk);
   console.log("   failed line:", JSON.stringify(failedLine));
@@ -139,13 +139,13 @@ eval(src + `
   const err9 = await toastLogged(page, "1 transaction could not sync", { timeout: 10000, from: from9 });
   check("9b error toast", err9);
   await page.locator('a[aria-label="Settings"]').first().click();
-  await page.getByRole("heading", { name: "Offline sync" }).waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "1 not sent yet" }).waitFor({ timeout: 10000 });
   await seen("Harness item two", 6000);
   await page.getByRole("button", { name: "Discard", exact: true }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
   await sleep(800);
   const h9 = await header();
-  check("9c discard: row gone and header label gone", (await gone("Harness item two")) && !/not synced/.test(h9), JSON.stringify(h9));
+  // The toast names it too, with an Undo
+  check("9c discard: row gone and header label gone", (await page.locator("main li", { hasText: "Harness item two" }).count()) === 0 && (await seen("Harness item two discarded", 1000)) && !/not synced/.test(h9), JSON.stringify(h9));
 
   // 10
   await context.setOffline(true);

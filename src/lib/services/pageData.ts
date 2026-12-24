@@ -73,7 +73,7 @@ export async function fetchInsights(): Promise<Insight[] | undefined> {
 }
 
 export type Figures = {
-  profile: { monthly_income: number; savings_target: number };
+  profile: Profile;
   ytd: { current: number; previous: number } | null;
   fourPercent: {
     target: number;
@@ -98,11 +98,7 @@ export async function fetchFigures(
       p_to: localDateString(to),
     });
   const [profile, ytdNow, ytdPrevious, lastYear, latest] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("monthly_income, savings_target")
-      .eq("id", userId)
-      .maybeSingle(),
+    fetchProfile(userId),
     expenseBetween(new Date(year, 0, 1), now),
     expenseBetween(new Date(year - 1, 0, 1), new Date(year - 1, month, date)),
     // Trailing 12 months: the day after this date last year, through today
@@ -123,9 +119,7 @@ export async function fetchFigures(
   if (fourPercentError) console.warn("4% rule unavailable:", fourPercentError);
 
   return {
-    profile: profile.error
-      ? null
-      : (profile.data ?? { monthly_income: 0, savings_target: 0 }),
+    profile: profile ?? null,
     ytd: ytdError
       ? null
       : {
@@ -185,33 +179,29 @@ export async function fetchBudgets(
 
 /* ---- Settings ---- */
 
-export type Profile = {
-  full_name: string;
-  monthly_income: string;
-  savings_target: string;
-  preferred_currency: string;
-};
+/** In rupiah, 0 when not set */
+export type Profile = { monthly_income: number; savings_target: number };
 export type Snapshot = { id: string; as_of: string; amount: number };
 export type Settings = { profile: Profile; snapshots: Snapshot[] };
 
-/** The profile as the form shows it, empty when there is no row yet */
 export async function fetchProfile(
   userId: string,
 ): Promise<Profile | undefined> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select("monthly_income, savings_target")
     .eq("id", userId)
-    .single();
-  // PGRST116: no row
-  if (error && error.code !== "PGRST116") return undefined;
-  return {
-    full_name: data?.full_name || "",
-    monthly_income: data?.monthly_income || "",
-    savings_target: data?.savings_target || "",
-    preferred_currency: data?.preferred_currency || "IDR",
-  };
+    .maybeSingle();
+  return error ? undefined : profileOf(data);
 }
+
+/** Also for what an earlier version kept on this device, where an empty field was "" */
+export const profileOf = (
+  row: { [K in keyof Profile]?: number | string | null } | null,
+): Profile => ({
+  monthly_income: Number(row?.monthly_income) || 0,
+  savings_target: Number(row?.savings_target) || 0,
+});
 
 export async function fetchSnapshots(
   userId: string,
@@ -222,6 +212,22 @@ export async function fetchSnapshots(
     .eq("user_id", userId)
     .order("as_of", { ascending: false });
   return data ?? undefined;
+}
+
+/** Keeps what Settings has, also in the figures of Reports, if the page has read them into memory */
+export function storeSettings(userId: string, settings: Settings) {
+  writePageCache<Settings>(userId, "settings", settings);
+  const figures = peekPageCache<Figures>(userId, "targets");
+  if (!figures) return;
+  const [latest] = settings.snapshots;
+  writePageCache<Figures>(userId, "targets", {
+    ...figures,
+    profile: settings.profile,
+    fourPercent: figures.fourPercent && {
+      ...figures.fourPercent,
+      snapshot: latest ? { amount: latest.amount, as_of: latest.as_of } : null,
+    },
+  });
 }
 
 /* ---- ahead of the first visit ---- */

@@ -34,6 +34,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - AI monthly summary using Google Gemini, with cached summaries and stale-data indication.
 - Reports: twelve months as their first letters, as tall as what was spent. Tap a letter or drag over them to choose a month, tap a category to see its year. The arrows and the month name reach older years, twelve months at a time. The usual month is the middle one of the months that are over. Income, what is left of it and the savings target only show for a month with income. Transactions that are not synced count.
 - Below them on Reports: CSV and PDF export and the AI summary of the chosen month and, for the current month, Insights, spending pace against the day of the month, expense so far this year against the same period last year, and the 4% rule.
+- Settings: what is left to spend each month after the savings target, with income split into two words, KEEP and SPEND, each as wide as its share. Dragging the line between them or typing changes the target, and it is saved on letting go. Below that, what your investments were worth on each date you wrote down. Transactions that are not sent yet stand at the top, with Retry and Discard. Dragging, removing and discarding offer an Undo.
 - Supabase Realtime subscriptions for transaction refresh.
 - Basic PWA support through a SvelteKit service worker, web manifest, and app icons. The page never reloads on its own: when a new version is ready a toast offers Refresh, and without a tap it takes over once the app is closed.
 - Opens without a connection, or when the server takes longer than 3 seconds: the service worker keeps the pages Month, Budgets, Reports, Settings and Sign in. An expired session does not sign anyone out while the auth server cannot be reached. What was never loaded on this device says so, and loads when the connection returns.
@@ -71,7 +72,7 @@ src/
     auth/              Login, register, forgot password, reset password
     budgets/           Budget management
     reports/           Reports, AI summary, CSV/PDF export
-    settings/          Profile and offline sync controls
+    settings/          Income, savings target, investments, unsent transactions
     transactions/      Redirect to Month, for old links
     api/               Server endpoints for transactions, insights, AI summary, trends, version
 static/

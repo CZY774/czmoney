@@ -422,8 +422,8 @@ eval(src + `
     await shown(page, "Saved on this device");
     await sleep(500);
     await page.locator('a[aria-label="Settings"]').first().click();
-    await page.getByRole("heading", { name: "Offline sync" }).waitFor({ timeout: 10000 });
-    // Disabled when nothing is queued, which is what the old code leaves; the check then fails instead of stopping the run
+    await page.getByRole("heading", { name: "Settings" }).waitFor({ timeout: 10000 });
+    // Not there when nothing is queued; the check then fails instead of stopping the run
     await page.getByRole("button", { name: "Sync now" }).click({ timeout: 5000 }).catch(() => undefined);
     const warned = await shown(page, "Server unreachable, retrying", 8000);
     const errs = await toastCount(page, "could not sync");

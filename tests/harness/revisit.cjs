@@ -28,7 +28,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     Month: { content: 'text=Gaji bulanan >> visible=true' },
     Budgets: { content: 'button.budget:visible' },
     Reports: { content: 'button.category:visible >> text=Everything' },
-    Settings: { content: 'h2:visible >> text=Invested assets' },
+    Settings: { content: 'h2:visible >> text=Invested' },
   };
   const results = [];
   for (const label of ["Month", "Budgets", "Reports", "Settings"]) {
@@ -48,16 +48,16 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   await nav("Month").click();
   await page.waitForTimeout(300);
   await nav("Settings").click();
-  const input = page.locator("#full-name");
+  const input = page.locator("#savings-target");
   await input.waitFor({ state: "visible" });
-  await input.fill("Typed by test");
+  await input.fill("4567890");
   await page.waitForTimeout(2500);
   const value = await input.inputValue();
-  console.log("Settings typed name kept:", value === "Typed by test", "| value:", JSON.stringify(value));
+  console.log("Settings typed target kept:", value === "4.567.890", "| value:", JSON.stringify(value));
   await page.close();
 
   // 5. The app closed and opened again on each page
-  const opened = { "/budgets": "Food & Drink", "/reports": "AI summary", "/settings": "Invested assets" };
+  const opened = { "/budgets": "Food & Drink", "/reports": "AI summary", "/settings": "3 September 2026" };
   const sizes = [[390, 844], [1440, 900]];
   await Promise.all(sizes.flatMap(([width, height]) => Object.entries(opened).map(async ([path, word]) => {
     const again = await context.newPage();
@@ -136,7 +136,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   await first.p.waitForTimeout(2500);
   const prepared = first.net.asked.length;
   first.net.ms = 2000;
-  for (const [path, word] of [["/reports", "transport is steady"], ["/budgets", "no limit yet"], ["/settings", "invested assets"]]) {
+  for (const [path, word] of [["/reports", "transport is steady"], ["/budgets", "no limit yet"], ["/settings", "3 september 2026"]]) {
     const seen = await first.visit(path, word, 3200);
     const ok = !seen.waited && !seen.apart && seen.heights.length === 1;
     results.push(ok);
@@ -181,5 +181,5 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     await c.close();
   }));
   await browser.close();
-  console.log("ALL OK:", results.every(Boolean) && value === "Typed by test");
+  console.log("ALL OK:", results.every(Boolean) && value === "4.567.890");
 })();`);

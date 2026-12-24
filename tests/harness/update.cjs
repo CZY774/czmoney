@@ -221,7 +221,7 @@ async function offline(browser) {
   await p.page.locator("#month-pick").fill("2020-01");
   check("offline: Reports says that a month it does not have could not be loaded", await p.shows("Couldn't load January 2020"));
   await p.open("/settings");
-  check("offline: Settings says so and shows no empty profile form", (await p.shows("Couldn't load your profile")) && (await p.shows("Couldn't load your snapshots")) && (await p.page.locator("#full-name").count()) === 0 && (await p.page.getByText("No snapshots yet").count()) === 0, p.path());
+  check("offline: Settings says so and shows no empty fields", (await p.shows("Couldn't load your income and target")) && (await p.shows("Couldn't load your investments")) && (await p.page.locator("#monthly-income").count()) === 0 && (await p.page.getByText("Nothing written down yet").count()) === 0, p.path());
 
   await p.open("/");
   await p.figure(4000);
@@ -259,7 +259,7 @@ async function pagesKept(browser) {
     await p.offline(true);
     await whole(when, "/budgets", "in all budgets", "No limit yet");
     await whole(when, "/reports", "Everything", "Saved this month", "Transport is steady", "Pengeluaran bulan ini");
-    await whole(when, "/settings", "Invested assets");
+    await whole(when, "/settings", "To spend each month", "3 September 2026");
   };
   await all("only Month opened");
   await p.offline(false);
@@ -269,7 +269,7 @@ async function pagesKept(browser) {
     await sleep(500);
   }
   await all("opened before");
-  check("offline, opened before: Settings has the name in its form", (await p.page.locator("#full-name").inputValue()).startsWith("Pengguna Uji"));
+  check("offline, opened before: Settings has the income in its field", (await p.page.locator("#monthly-income").inputValue()) === "15.750.000");
 
   // The answer of the server arrives after signing out
   await p.offline(false);
