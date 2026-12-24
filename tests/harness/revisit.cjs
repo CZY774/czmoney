@@ -159,6 +159,27 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     console.log("early visit  /reports  at 390 |", label, "| list without letters:", seen.apart, "| Targets without lines:", seen.empty, "| moved:", JSON.stringify(seen.moved), "| heights:", JSON.stringify(seen.heights), "|", calm ? "OK" : "FAIL");
     await early.c.close();
   }
+
+  // 7. A page left before its font is there does not throw. A new context has no font yet.
+  await Promise.all([["/", "/budgets"], ["/budgets", "/reports"], ["/reports", "/budgets"]].map(async ([from, to]) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    await mock(c);
+    await c.route((url) => url.pathname.endsWith(".woff2"), async (route) => { await new Promise((r) => setTimeout(r, 5000)); return route.continue().catch(() => {}); });
+    await c.addInitScript(([k, v]) => { localStorage.setItem(k, v); localStorage.setItem("checklist_dismissed", "true"); }, [STORAGE_KEY, JSON.stringify(session)]);
+    const p = await c.newPage(), errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(BASE + from, { waitUntil: "commit" });
+    await p.locator("main .figure").first().waitFor({ state: "attached" });
+    await p.waitForTimeout(300);
+    const waiting = await p.evaluate(() => [...document.fonts].some((f) => f.status === "loading"));
+    await p.locator('a[href="' + to + '"]:visible').first().click();
+    await p.locator("main .figure .line i").first().waitFor({ state: "attached", timeout: 20000 });
+    await p.waitForTimeout(300);
+    const ok = waiting && errors.length === 0;
+    results.push(ok);
+    console.log("left early   " + from.padEnd(9), "| font on its way:", waiting, "| errors:", JSON.stringify(errors), "|", ok ? "OK" : "FAIL");
+    await c.close();
+  }));
   await browser.close();
   console.log("ALL OK:", results.every(Boolean) && value === "Typed by test");
 })();`);

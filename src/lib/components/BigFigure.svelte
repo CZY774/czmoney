@@ -32,6 +32,8 @@
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     void displayFontReady().then(() => {
+      // The page can be left before its font is there
+      if (!box) return;
       measure();
       ready = true;
       void loadMotion();

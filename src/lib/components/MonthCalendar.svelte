@@ -274,6 +274,8 @@
     });
     observer.observe(calendar);
     void displayFontReady().then(() => {
+      // The page can be left before its font is there
+      if (!calendar) return;
       measure();
       ready = true;
       void loadMotion();
