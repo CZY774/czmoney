@@ -45,56 +45,27 @@ export const GET: RequestHandler = async ({ request }) => {
     return json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const url = new URL(request.url);
-  const periodParam = url.searchParams.get("period");
-  const period = parseInt(periodParam || "3");
-
-  if (![3, 6, 12].includes(period)) {
-    return json(
-      { error: "Invalid period. Must be 3, 6, or 12" },
-      { status: 400 },
-    );
-  }
-
   try {
-    // Last month of the chart, sent by the browser as ?month=YYYY-MM. Vercel
+    // Last month of the year, sent by the browser as ?month=YYYY-MM. Vercel
     // runs in UTC, so its own month lags Jakarta by 7 hours on the 1st.
+    const url = new URL(request.url);
     const endMonth =
       parseLocalDate(url.searchParams.get("month")) ?? new Date();
     const months: string[] = [];
-    for (let i = period - 1; i >= 0; i--) {
+    for (let i = 11; i >= 0; i--) {
       months.push(
         localMonthString(
           new Date(endMonth.getFullYear(), endMonth.getMonth() - i, 1),
         ),
       );
     }
-    const startDateStr = `${months[0]}-01`;
-    const endDateStr = monthEndDateString(
-      endMonth.getFullYear(),
-      endMonth.getMonth() + 1,
+    const rows = await readRows(
+      user.id,
+      `${months[0]}-01`,
+      monthEndDateString(endMonth.getFullYear(), endMonth.getMonth() + 1),
     );
 
-    const { data: transactions, error } = await supabase
-      .from("transactions")
-      .select("amount, txn_date, categories(name, color)")
-      .eq("user_id", user.id)
-      .eq("type", "expense")
-      .gte("txn_date", startDateStr)
-      .lte("txn_date", endDateStr)
-      .returns<
-        Array<{
-          amount: number;
-          txn_date: string;
-          categories: { name: string; color: string } | null;
-        }>
-      >();
-
-    if (error) throw error;
-
-    const result = processTransactionsForChart(transactions || [], months);
-
-    return json({ success: true, data: result });
+    return json({ success: true, data: totalsPerMonth(rows, months) });
   } catch (error) {
     console.error("Category trends error:", error);
     return json(
@@ -107,53 +78,50 @@ export const GET: RequestHandler = async ({ request }) => {
   }
 };
 
-function processTransactionsForChart(
-  transactions: Array<{
-    txn_date: string;
-    amount: number;
-    categories: { name: string; color: string } | null;
-  }>,
-  months: string[],
-) {
-  const categoryMap = new Map<
-    string,
-    {
-      name: string;
-      color: string;
-      amounts: number[];
+type Row = {
+  type: string;
+  amount: number;
+  txn_date: string;
+  categories: { name: string } | null;
+};
+
+/** Every row of the year. Supabase gives at most 1000 per request. */
+async function readRows(userId: string, from: string, to: string) {
+  const rows: Row[] = [];
+  for (;;) {
+    const { data, count, error } = await supabase!
+      .from("transactions")
+      .select("type, amount, txn_date, categories(name)", { count: "exact" })
+      .eq("user_id", userId)
+      .gte("txn_date", from)
+      .lte("txn_date", to)
+      .order("id")
+      .range(rows.length, rows.length + 999)
+      .returns<Row[]>();
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length === 0 || rows.length >= (count ?? 0)) return rows;
+  }
+}
+
+/** Income per month, and expense per category per month */
+function totalsPerMonth(rows: Row[], months: string[]) {
+  const income: number[] = months.map(() => 0);
+  const categories = new Map<string, number[]>();
+  for (const { type, amount, txn_date, categories: category } of rows) {
+    const i = months.indexOf(txn_date.slice(0, 7));
+    if (i === -1) continue;
+    if (type === "income") {
+      income[i] += amount;
+      continue;
     }
-  >();
-
-  transactions.forEach((t) => {
-    const category = t.categories;
-    if (!category) return;
-
-    const month = t.txn_date.slice(0, 7);
-    const monthIndex = months.indexOf(month);
-
-    if (monthIndex === -1) return;
-
-    if (!categoryMap.has(category.name)) {
-      categoryMap.set(category.name, {
-        name: category.name,
-        color: category.color,
-        amounts: new Array(months.length).fill(0),
-      });
-    }
-
-    const cat = categoryMap.get(category.name)!;
-    cat.amounts[monthIndex] += t.amount;
-  });
-
+    const name = category?.name ?? "No Category";
+    if (!categories.has(name)) categories.set(name, Array(12).fill(0));
+    categories.get(name)![i] += amount;
+  }
   return {
-    months: months.map((m) => {
-      const [year, month] = m.split("-");
-      const date = new Date(parseInt(year), parseInt(month) - 1);
-      return date.toLocaleDateString("en-US", {
-        month: "short",
-        year: "numeric",
-      });
-    }),
-    categories: Array.from(categoryMap.values()),
+    months,
+    income,
+    categories: [...categories].map(([name, amounts]) => ({ name, amounts })),
   };
 }

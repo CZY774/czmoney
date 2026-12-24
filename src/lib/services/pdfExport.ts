@@ -16,7 +16,8 @@ interface PDFExportOptions {
     savingsRate: number;
   };
   period: string;
-  chartElement?: HTMLElement;
+  /** Expense per category, largest first */
+  categories: Array<{ name: string; amount: number }>;
   currency?: string;
 }
 
@@ -25,7 +26,7 @@ export async function generatePDF(options: PDFExportOptions): Promise<void> {
     transactions,
     summary,
     period,
-    chartElement,
+    categories,
     currency = "IDR",
   } = options;
 
@@ -88,12 +89,16 @@ export async function generatePDF(options: PDFExportOptions): Promise<void> {
     }).format(amount);
   };
 
-  const summaryData = [
-    ["Total Income:", formatCurrency(summary.totalIncome)],
-    ["Total Expense:", formatCurrency(summary.totalExpense)],
-    ["Net Savings:", formatCurrency(summary.netSavings)],
-    ["Savings Rate:", `${summary.savingsRate.toFixed(1)}%`],
-  ];
+  // Without income there is nothing to save from
+  const summaryData =
+    summary.totalIncome > 0
+      ? [
+          ["Total Income:", formatCurrency(summary.totalIncome)],
+          ["Total Expense:", formatCurrency(summary.totalExpense)],
+          ["Net Savings:", formatCurrency(summary.netSavings)],
+          ["Savings Rate:", `${summary.savingsRate.toFixed(1)}%`],
+        ]
+      : [["Total Expense:", formatCurrency(summary.totalExpense)]];
 
   summaryData.forEach(([label, value]) => {
     doc.text(label, margin + 5, yPosition);
@@ -107,55 +112,42 @@ export async function generatePDF(options: PDFExportOptions): Promise<void> {
   doc.line(margin, yPosition, pageWidth - margin, yPosition);
   yPosition += 10;
 
-  // Chart Image
-  if (chartElement) {
+  // Expense per category: name, a bar against the largest, share and amount
+  if (categories.length > 0) {
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.text("CATEGORY BREAKDOWN", margin, yPosition);
     yPosition += 7;
 
-    try {
-      const chartImage = await getChartImage(chartElement);
-
-      if (chartImage) {
-        // Calculate proper dimensions maintaining aspect ratio
-        const maxWidth = pageWidth - margin * 2;
-        const maxHeight = 70;
-
-        // Create temp image to get dimensions
-        const img = new Image();
-        img.src = chartImage;
-        await new Promise((resolve) => {
-          img.onload = resolve;
-        });
-
-        const aspectRatio = img.width / img.height;
-        let imgWidth = maxWidth;
-        let imgHeight = imgWidth / aspectRatio;
-
-        // If height exceeds max, scale down
-        if (imgHeight > maxHeight) {
-          imgHeight = maxHeight;
-          imgWidth = imgHeight * aspectRatio;
-        }
-
-        // Center horizontally
-        const xOffset = (pageWidth - imgWidth) / 2;
-
-        doc.addImage(
-          chartImage,
-          "PNG",
-          xOffset,
-          yPosition,
-          imgWidth,
-          imgHeight,
-        );
-        yPosition += imgHeight + 10;
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    const barLeft = margin + 60;
+    const barWidth = 60;
+    for (const { name, amount } of categories) {
+      if (yPosition > pageHeight - 20) {
+        doc.addPage();
+        yPosition = margin;
       }
-    } catch (error) {
-      console.error("Failed to add chart to PDF:", error);
-      yPosition += 5;
+      const label = doc.splitTextToSize(name, barLeft - margin - 8)[0];
+      doc.text(label, margin + 5, yPosition);
+      doc.setFillColor(47, 98, 255);
+      doc.rect(
+        barLeft,
+        yPosition - 3,
+        Math.max(0.3, (amount / categories[0].amount) * barWidth),
+        3.4,
+        "F",
+      );
+      const share = (amount / summary.totalExpense) * 100;
+      doc.text(`${share.toFixed(1)}%`, barLeft + barWidth + 17, yPosition, {
+        align: "right",
+      });
+      doc.text(formatCurrency(amount), pageWidth - margin, yPosition, {
+        align: "right",
+      });
+      yPosition += 6;
     }
+    yPosition += 5;
   }
 
   // Check if we need a new page
@@ -235,69 +227,4 @@ export async function generatePDF(options: PDFExportOptions): Promise<void> {
   // Save PDF
   const filename = `CZmoneY_Report_${period.replace(/\s+/g, "_")}.pdf`;
   doc.save(filename);
-}
-
-async function getChartImage(
-  chartElement: HTMLElement,
-): Promise<string | null> {
-  try {
-    const html2canvas = (await import("html2canvas")).default;
-
-    // Clone element to avoid modifying original
-    const clone = chartElement.cloneNode(true) as HTMLElement;
-    clone.style.position = "absolute";
-    clone.style.left = "-9999px";
-    document.body.appendChild(clone);
-
-    // Override dark theme colors for PDF (light background)
-    const svgElements = clone.querySelectorAll("svg");
-    svgElements.forEach((svg) => {
-      // Change text colors from white to black
-      svg.querySelectorAll("text").forEach((text) => {
-        const fill = text.getAttribute("fill");
-        if (fill === "#fff" || fill === "#ffffff" || fill === "white") {
-          text.setAttribute("fill", "#000000");
-        }
-      });
-
-      // Change legend text colors
-      svg.querySelectorAll(".apexcharts-legend-text").forEach((text) => {
-        (text as HTMLElement).style.color = "#000000";
-      });
-    });
-
-    const canvas = await html2canvas(clone, {
-      backgroundColor: "#ffffff",
-      scale: 2,
-      logging: false,
-    });
-
-    // Clean up clone
-    document.body.removeChild(clone);
-
-    // Get original dimensions
-    const originalWidth = chartElement.offsetWidth;
-    const originalHeight = chartElement.offsetHeight;
-
-    // Calculate aspect ratio
-    const aspectRatio = originalWidth / originalHeight;
-
-    // Create properly sized canvas
-    const finalCanvas = document.createElement("canvas");
-    const targetWidth = 800; // Fixed width for PDF
-    const targetHeight = targetWidth / aspectRatio;
-
-    finalCanvas.width = targetWidth;
-    finalCanvas.height = targetHeight;
-
-    const ctx = finalCanvas.getContext("2d");
-    if (ctx) {
-      ctx.drawImage(canvas, 0, 0, targetWidth, targetHeight);
-    }
-
-    return finalCanvas.toDataURL("image/png");
-  } catch (error) {
-    console.error("Chart image conversion failed:", error);
-    return null;
-  }
 }

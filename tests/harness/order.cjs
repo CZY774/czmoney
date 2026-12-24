@@ -1,4 +1,4 @@
-// Prints dashboard section order (by on-screen top) at a few widths
+// Prints the order of the sections on Reports (left and top on the screen) at a few widths
 const src = require("fs").readFileSync(__dirname + "/form.cjs", "utf8").split("// ---- form check")[0];
 eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + `
 (async () => {
@@ -10,7 +10,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     const page = await context.newPage();
     await page.goto(BASE + "/reports", { waitUntil: "networkidle" });
     await page.waitForTimeout(600);
-    const order = await page.evaluate(() => [...document.querySelectorAll("main h2")].map((h) => { const b = h.getBoundingClientRect(); return [h.textContent.trim().slice(0, 12), Math.round(b.left), Math.round(b.top)]; }));
+    const order = await page.evaluate(() => [...document.querySelectorAll("main h2")].map((h) => { const b = h.getBoundingClientRect(); return [h.textContent.trim(), Math.round(b.left), Math.round(b.top)]; }));
     console.log(vw, JSON.stringify(order));
     await context.close();
   }

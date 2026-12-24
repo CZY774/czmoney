@@ -70,35 +70,28 @@
 </script>
 
 {#if loading}
-  <div class="animate-pulse space-y-3" aria-hidden="true">
-    <div class="h-4 w-32 rounded bg-muted"></div>
-    <div class="h-3 w-full rounded bg-muted"></div>
-    <div class="h-3 w-3/4 rounded bg-muted"></div>
-  </div>
+  <!-- Room for one of them, so what is below moves less -->
+  <div class="h-[180px]"></div>
 {:else if insights.length > 0}
-  <section aria-labelledby="h-insights">
-    <div class="flex items-baseline justify-between gap-4 pb-4">
-      <h2 id="h-insights" class="text-[15px] font-semibold">Insights</h2>
-      <span class="font-mono text-xs text-ink-3">{insights.length}</span>
-    </div>
-    <ul>
+  <section class="pt-10" aria-labelledby="h-insights">
+    <h2
+      id="h-insights"
+      class="flex min-h-11 items-center text-xl font-semibold"
+    >
+      Insights
+    </h2>
+    <ul class="space-y-5">
       {#each insights as insight (insight.title)}
         {@const meta = severityMeta[insight.severity]}
-        <li
-          class="grid grid-cols-[78px_minmax(0,1fr)] gap-3 border-t border-border py-3.5"
-        >
-          <span
-            class="flex items-center gap-2 pt-0.5 font-mono text-[11px] tracking-[0.06em] text-ink-2 uppercase"
-          >
-            <i class="inline-block size-[9px] flex-none {meta.shape}"
-            ></i>{meta.label}
-          </span>
-          <div class="min-w-0">
-            <p class="font-medium">{insight.title}</p>
-            <p class="mt-1 text-[13.5px] leading-normal text-ink-2">
-              {insight.message}
-            </p>
-          </div>
+        <li>
+          <p class="flex items-baseline gap-2">
+            <i class="inline-block size-[9px] flex-none {meta.shape}"></i>
+            <span class="min-w-0 flex-1">{insight.title}</span>
+            <span class="text-sm text-ink-2">{meta.label}</span>
+          </p>
+          <p class="mt-1 max-w-prose text-[15px] leading-normal text-ink-2">
+            {insight.message}
+          </p>
         </li>
       {/each}
     </ul>

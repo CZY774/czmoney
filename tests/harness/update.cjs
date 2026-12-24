@@ -211,9 +211,9 @@ async function offline(browser) {
   check("offline: still signed in after supabase-js reported no session", (await p.figure(1000)) === figure && (await p.signedIn()));
 
   await p.open("/reports");
-  check("offline: Reports shows the month that Month kept on this device", (await p.shows("Expense by category")) && (await p.page.getByText("Couldn't load").count()) === 0 && p.path() === "/reports", p.path());
+  check("offline: Reports shows the month that Month kept on this device", (await p.shows("Everything")) && (await p.page.getByText("Couldn't load").count()) === 0 && p.path() === "/reports", p.path());
   await p.page.locator("#month-select").fill("2020-01");
-  check("offline: Reports says that a month it does not have could not be loaded", await p.shows("Couldn't load this month"));
+  check("offline: Reports says that a month it does not have could not be loaded", await p.shows("Couldn't load January 2020"));
   await p.open("/settings");
   check("offline: Settings says so and shows no empty profile form", (await p.shows("Couldn't load your profile")) && (await p.shows("Couldn't load your snapshots")) && (await p.page.locator("#full-name").count()) === 0 && (await p.page.getByText("No snapshots yet").count()) === 0, p.path());
 
@@ -256,7 +256,7 @@ async function pagesKept(browser) {
     check("offline, opened before: " + path + " shows what this device kept", shown.every(Boolean) && (await p.page.getByText("Couldn't load").count()) === 0, JSON.stringify(shown));
   };
   await whole("/budgets", "in all budgets", "No limit yet");
-  await whole("/reports", "Savings target", "Transport is steady", "Pengeluaran bulan ini", "Category trends");
+  await whole("/reports", "Everything", "Saved this month", "Transport is steady", "Pengeluaran bulan ini");
   await whole("/settings", "Invested assets");
   check("offline, opened before: Settings has the name in its form", (await p.page.locator("#full-name").inputValue()).startsWith("Pengguna Uji"));
 

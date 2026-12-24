@@ -1,4 +1,4 @@
-// Checks the Balance explanation toggles (Expense this year, 4% rule target) open, close and stay on one line at 390 and 1440 wide
+// Checks the info buttons under Targets on Reports (Spent this year, 4% rule target) open, close and stay on one line at 390 and 1440 wide
 const src = require("fs").readFileSync(__dirname + "/form.cjs", "utf8").split("// ---- form check")[0];
 eval(src + `
 (async () => {
@@ -40,7 +40,7 @@ eval(src + `
       const noteText = noteCount ? (await page.locator("#" + id).textContent()).trim() : "(missing)";
       const sameLine = await btn.evaluate((b) => {
         const dt = b.closest("dt");
-        const dd = dt.nextElementSibling.nextElementSibling;
+        const dd = dt.nextElementSibling;
         return Math.abs(dt.getBoundingClientRect().top - dd.getBoundingClientRect().top) <= 4;
       });
       console.log("  aria-expanded after:", await btn.getAttribute("aria-expanded"));

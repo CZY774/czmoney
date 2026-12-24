@@ -88,20 +88,27 @@ const snapshots = [
   { id: "s2", user_id: UID, as_of: "2026-06-01", amount: 198500000, created_at: "2026-06-01" },
   { id: "s3", user_id: UID, as_of: "2026-03-01", amount: 175250000, created_at: "2026-03-01" },
 ];
-function trends(period) {
-  const months = [];
-  for (let i = period - 1; i >= 0; i--) months.push(ym(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+// The 12 months up to `end`, as /api/reports/category-trends sends them. This
+// month is the sum of `transactions`, the ones after it are empty.
+function yearUpTo(end = thisMonth) {
+  const [y, m] = end.split("-").map(Number);
+  const months = Array.from({ length: 12 }, (_, i) => ym(new Date(y, m - 12 + i, 1)));
   const base = {
     "Food & Drink": 1400000, Transport: 450000, Shopping: 600000, "Bills & Utilities": 1250000,
-    Entertainment: 200000, Healthcare: 150000, "Personal Care": 60000, Education: 300000, Other: 50000,
+    Entertainment: 200000, Healthcare: 150000, "Personal Care": 60000, Education: 300000, Other: 50000, "No Category": 0,
   };
+  const real = (match) => transactions.filter(match).reduce((sum, t) => sum + t.amount, 0);
   return {
     months,
+    income: months.map((key) => (key === thisMonth ? real((t) => t.type === "income") : key < thisMonth ? 15750000 : 0)),
     categories: Object.entries(base).map(([name, v], ci) => ({
       name,
-      amounts: months.map((m, i) =>
-        name === "Education" && m.endsWith("-03") ? 13000000 : Math.round(v * (0.7 + ((i * 7 + ci * 3) % 6) / 10)),
-      ),
+      amounts: months.map((key, i) => {
+        if (key > thisMonth) return 0;
+        if (key === thisMonth) return real((t) => t.type === "expense" && (t.categories?.name ?? "No Category") === name);
+        if (name === "Education" && key.endsWith("-03")) return 13000000;
+        return Math.round(v * (0.7 + ((i * 7 + ci * 3) % 6) / 10));
+      }),
     })),
   };
 }
@@ -165,7 +172,7 @@ async function mock(context) {
   await context.route(`${BASE}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const p = url.pathname;
-    if (p === "/api/reports/category-trends") return json(route, { success: true, data: trends(Number(url.searchParams.get("period") || 3)) });
+    if (p === "/api/reports/category-trends") return json(route, { success: true, data: yearUpTo(url.searchParams.get("month") || thisMonth) });
     if (p === "/api/insights") return json(route, { insights: [
       { severity: "high", title: "Food & Drink is 34% above your usual month", message: "You spent Rp 1.386.067 on food so far, against Rp 1.034.000 on average for the same days in the last three months." },
       { severity: "low", title: "Transport is steady", message: "Within 5% of last month." },

@@ -1,774 +1,916 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
-  import { realtimeManager } from "$lib/services/realtimeManager";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import BigFigure from "$lib/components/BigFigure.svelte";
+  import MonthTargets from "$lib/components/MonthTargets.svelte";
+  import SmartInsights from "$lib/components/SmartInsights.svelte";
+  import YearLetters from "$lib/components/YearLetters.svelte";
   import {
     fetchMonth,
+    mergeMonth,
+    peekMonth,
     readMonth,
     type MonthRow,
   } from "$lib/services/monthData";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
-  import { toast } from "$lib/stores/toast";
-  import CategoryChart from "$lib/components/CategoryChart.svelte";
-  import CategoryTrendsChart from "$lib/components/CategoryTrendsChart.svelte";
-  import MonthTargets from "$lib/components/MonthTargets.svelte";
-  import SmartInsights from "$lib/components/SmartInsights.svelte";
-  import { localMonthString } from "$lib/utils/localDate";
-  import { readPageCache, writePageCache } from "$lib/stores/pageCache";
+  import { loadCategories } from "$lib/services/categories";
+  import { realtimeManager } from "$lib/services/realtimeManager";
+  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import {
-    CHART_OTHER_LABEL,
-    CHART_PALETTE,
-    CHART_TOP_N,
-  } from "$lib/config/chartPalette";
+    listPendingTransactions,
+    type PendingItem,
+  } from "$lib/services/sync";
+  import { readPageCache, writePageCache } from "$lib/stores/pageCache";
+  import { toast } from "$lib/stores/toast";
+  import { localMonthString } from "$lib/utils/localDate";
+  import { debounce } from "$lib/utils/perf";
+
+  const UNCATEGORIZED = "No Category";
+  const current = localMonthString();
 
   let user: { id: string } | null = null;
-  const UNCATEGORIZED_LABEL = "No Category";
-  const today = new Date();
-  let selectedMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-  let monthlyData: {
-    income: number;
-    expense: number;
-    balance: number;
-    transactions: MonthRow[];
-  } = { income: 0, expense: 0, balance: 0, transactions: [] };
-  let categoryData: Array<{ name: string; amount: number }> = [];
-  let aiSummary = "";
-  let aiGeneratedAt: string | null = null;
-  let aiIsStale = false;
+  let deviceRead = false;
   let loading = true;
-  let dataLoading = true; // Separate loading for main data
-  // False while the chosen month could not be loaded, so the page never shows
-  // zeros for a month it does not know
-  let monthLoaded = false;
-  let generatingAI = false;
-  let generatingMonth = "";
-  let unsubscribe: (() => void) | null = null;
+  let month = current;
+  let dragging = false;
+  /** The category the figure and the letters are about, "" for all of them */
+  let category = "";
+  let top: HTMLElement;
 
-  let selectedPeriod: 3 | 6 | 12 = 3;
-  type TrendData = {
+  /* ---- the year on screen: totals from the server, the offline queue on top ---- */
+
+  type Year = {
     months: string[];
-    categories: Array<{ name: string; color: string; amounts: number[] }>;
+    income: number[];
+    categories: Array<{ name: string; amounts: number[] }>;
   };
-  type StoredTrend = { month: string; data: TrendData };
-  type StoredSummary = {
+  type Totals = { income: number; spent: Record<string, number> };
+
+  /** What was read last, set in one go so the page never mixes two reads */
+  type Read = {
+    months: string[];
+    year: Year | null;
+    /** The year is the server's answer, not what this device kept */
+    fresh: boolean;
+    queue: PendingItem[];
+  };
+
+  let read: Read = {
+    months: yearOf(current),
+    year: null,
+    fresh: false,
+    queue: [],
+  };
+  // Queued transactions only have the id of their category
+  let names: Record<string, string> = {};
+
+  $: months = read.months;
+  // null: this month was never read on this device
+  $: totals = months.map((key) =>
+    user ? monthTotals(user.id, key, read, names) : null,
+  );
+
+  /** The 12 months that hold `key`. The last of them is this month, or this month some years back. */
+  function yearOf(key: string) {
+    const [year, monthNumber] = current.split("-").map(Number);
+    const [y, m] = key.split("-").map(Number);
+    const yearsBack = Math.floor(((year - y) * 12 + monthNumber - m) / 12);
+    return Array.from({ length: 12 }, (_, i) =>
+      localMonthString(new Date(year - yearsBack, monthNumber - 12 + i, 1)),
+    );
+  }
+
+  const categoryOf = (row: MonthRow, known: typeof names) =>
+    known[row.category_id ?? ""] ?? row.categories?.name ?? UNCATEGORIZED;
+
+  function totalsOf(rows: MonthRow[], known: typeof names) {
+    const total: Totals = { income: 0, spent: {} };
+    for (const row of rows) {
+      if (row.type === "income") {
+        total.income += Number(row.amount);
+        continue;
+      }
+      const name = categoryOf(row, known);
+      total.spent[name] = (total.spent[name] ?? 0) + Number(row.amount);
+    }
+    return total;
+  }
+
+  /**
+   * One month as the user should see it. Until the server answers, the rows Month
+   * showed are newer than the year this device kept.
+   */
+  function monthTotals(
+    userId: string,
+    key: string,
+    { year, fresh, queue }: Read,
+    known: typeof names,
+  ): Totals | null {
+    const rows = peekMonth(userId, key);
+    const i = year?.months.indexOf(key) ?? -1;
+    const ofYear: Totals | null =
+      year && i >= 0
+        ? {
+            income: year.income[i],
+            spent: Object.fromEntries(
+              year.categories
+                .filter((c) => c.amounts[i] > 0)
+                .map((c) => [c.name, c.amounts[i]]),
+            ),
+          }
+        : null;
+    const base = fresh ? ofYear : rows ? totalsOf(rows, known) : ofYear;
+    if (!base || queue.length === 0) return base;
+
+    // What the queue adds to or takes from this month. Without its rows only new
+    // transactions can be counted.
+    const waiting = rows ? queue : queue.filter((q) => q.action === "create");
+    const before = totalsOf(rows ?? [], known);
+    const after = totalsOf(
+      mergeMonth(key, userId, rows ?? [], waiting, []),
+      known,
+    );
+    const spent = { ...base.spent };
+    for (const name of Object.keys({ ...before.spent, ...after.spent })) {
+      const change = (after.spent[name] ?? 0) - (before.spent[name] ?? 0);
+      spent[name] = Math.max(0, (spent[name] ?? 0) + change);
+    }
+    return { income: base.income + after.income - before.income, spent };
+  }
+
+  /** The offline queue, with the rows and category names it is about */
+  async function readQueue(userId: string, keys: string[]) {
+    const queue = await listPendingTransactions();
+    if (queue.length === 0) return queue;
+    const rows = await Promise.all(keys.map((key) => readMonth(userId, key)));
+    for (const { category_id, categories } of rows.flatMap((r) => r ?? []))
+      if (category_id && categories) names[category_id] = categories.name;
+    // Not waited for: a connection can be there and not answer
+    void loadCategories(userId).then((all) => {
+      names = Object.fromEntries([
+        ...Object.entries(names),
+        ...all.map((c) => [c.id, c.name]),
+      ]);
+    });
+    return queue;
+  }
+
+  let reads = 0;
+  /** Last month of the year that was asked for */
+  let end = read.months[11];
+
+  async function loadYear() {
+    if (!user) return;
+    const userId = user.id;
+    const turn = ++reads;
+    const keys = yearOf(month);
+    end = keys[11];
+    const name = `reports-year:${end}`;
+
+    if (!deviceRead || end !== months[11]) {
+      loading = true;
+      const [stored, queue] = await Promise.all([
+        readPageCache<Year>(userId, name),
+        readQueue(userId, keys),
+      ]);
+      // Without a stored year, the months that Month kept are what there is
+      await Promise.all(
+        keys
+          .filter((key) => !stored || key === current)
+          .map((key) => readMonth(userId, key)),
+      );
+      if (turn !== reads) return;
+      read = { months: keys, year: stored ?? null, fresh: false, queue };
+      if (stored) loading = false;
+      deviceRead = true;
+    }
+
+    if (navigator.onLine) {
+      const year = await fetchYear(end);
+      const queue = await readQueue(userId, keys);
+      // Another read is on its way
+      if (turn !== reads) return;
+      // A failed read keeps what is on screen
+      if (year) {
+        read = { months: keys, year, fresh: true, queue };
+        writePageCache(userId, name, year);
+      }
+    }
+    loading = false;
+  }
+
+  async function fetchYear(last: string): Promise<Year | null> {
+    try {
+      const { token } = await getAccessToken();
+      if (!token) return null;
+      const response = await fetch(
+        `/api/reports/category-trends?month=${last}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!response.ok) return null;
+      return (await response.json()).data;
+    } catch (error) {
+      console.error("Failed to load the year:", error);
+      return null;
+    }
+  }
+
+  const loadYearSoon = debounce(() => void loadYear(), 300);
+
+  /* ---- what the page says ---- */
+
+  const digits = (amount: number) => Math.round(amount).toLocaleString("id-ID");
+  // The space does not break, so "Rp" stays with its amount
+  const rupiah = (amount: number) => `Rp\u00a0${digits(amount)}`;
+  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  const amountOf = (total: Totals, name: string) =>
+    name ? (total.spent[name] ?? 0) : sum(Object.values(total.spent));
+
+  $: [year, monthNumber] = month.split("-").map(Number);
+  $: monthName = new Date(year, monthNumber - 1, 1).toLocaleDateString(
+    "en-GB",
+    { month: "long" },
+  );
+  $: total = totals[months.indexOf(month)] ?? null;
+  $: spent = total ? amountOf(total, "") : 0;
+  $: amount = total ? amountOf(total, category) : 0;
+  $: values = totals.map((t) => t && amountOf(t, category));
+  $: list = total ? listOf(total, category) : [];
+  $: usual = usualOf(values);
+  $: note = total ? noteOf(amount, usual, month) : "";
+  $: sentence = total ? sentenceOf(total, category, list[0]) : "";
+
+  /** The categories of a month, largest first. The chosen one stays in it at 0. */
+  function listOf(of: Totals, chosen: string) {
+    return Object.entries(chosen ? { [chosen]: 0, ...of.spent } : of.spent)
+      .filter(([name, value]) => value > 0 || name === chosen)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }
+
+  function shareOf(part: number, whole: number) {
+    const share = (part / whole) * 100;
+    return part > 0 && share < 0.5 ? "<1%" : `${Math.round(share)}%`;
+  }
+
+  /** The middle of the months that are over, so one large month does not move it. null when there are fewer than three. */
+  function usualOf(all: typeof values) {
+    const first = totals.findIndex((t) => t && amountOf(t, "") > 0);
+    const over = all
+      .filter((value, i) => first >= 0 && i >= first && months[i] < current)
+      .filter((value) => value !== null)
+      .sort((a, b) => a - b);
+    if (over.length < 3) return null;
+    const half = over.length / 2;
+    return (over[Math.ceil(half) - 1] + over[Math.floor(half)]) / 2;
+  }
+
+  function noteOf(value: number, middle: number | null, key: string) {
+    if (middle === null) return "";
+    if (middle === 0) return "Most months have none";
+    const off = Math.round((value / middle - 1) * 100);
+    // A month that is not over yet is below the others by itself
+    if (key >= current && off <= 0)
+      return `Your usual month is ${rupiah(middle)}`;
+    if (off === 0) return `Your usual month, ${rupiah(middle)}`;
+    return `${Math.abs(off)}% ${off < 0 ? "below" : "above"} your usual ${rupiah(middle)}`;
+  }
+
+  function sentenceOf(
+    { income }: Totals,
+    chosen: string,
+    largest: { name: string; value: number } | undefined,
+  ) {
+    if (chosen) {
+      return amount
+        ? `${chosen} was ${shareOf(amount, spent)} of what ${monthName} cost.`
+        : `Nothing went to ${chosen} in ${monthName}.`;
+    }
+    const parts: string[] = [];
+    if (income > 0)
+      parts.push(
+        spent > income
+          ? `${monthName} cost ${rupiah(spent - income)} more than its ${rupiah(income)} income.`
+          : `${monthName} kept ${Math.round((1 - spent / income) * 100)}% of its ${rupiah(income)} income${month === current ? " so far" : ""}, ${rupiah(income - spent)}.`,
+      );
+    parts.push(
+      largest
+        ? `${largest.name} took the most, ${rupiah(largest.value)}.`
+        : `Nothing spent in ${monthName}.`,
+    );
+    return parts.join(" ");
+  }
+
+  /* ---- choosing a month and a category ---- */
+
+  function openMonth(next: string) {
+    if (!user || !/^\d{4}-\d{2}$/.test(next)) return;
+    month = next;
+    if (dragging) return;
+    void loadSummary();
+    if (yearOf(next)[11] !== end) void loadYear();
+  }
+
+  function stepMonth(by: number) {
+    openMonth(localMonthString(new Date(year, monthNumber - 1 + by, 1)));
+  }
+
+  function pickMonth(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.value) openMonth(input.value);
+    else input.value = month;
+  }
+
+  function showMonthPicker(event: Event) {
+    try {
+      (event.currentTarget as HTMLInputElement).showPicker();
+    } catch {
+      // Not supported: the field itself still takes a month
+    }
+  }
+
+  function pickCategory(name: string) {
+    category = name === category ? "" : name;
+    // The answer is above the list on a phone
+    if (top.getBoundingClientRect().top >= 0) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+  }
+
+  /* ---- AI summary ---- */
+
+  type Summary = {
     summary: string;
     generatedAt: string | null;
     isStale: boolean;
   };
-  let trendData: TrendData | null = null;
-  // 12 months from the API, loaded once. The 3 and 6 month views are slices of it.
-  let yearTrend: TrendData | null = null;
-  let loadingTrends = false;
-  let exportingPDF = false;
-  let chartElement: HTMLElement;
-  let trendAbortController: AbortController | null = null;
 
-  function rankByTrendTotals(data: {
-    categories: Array<{ name: string; amounts: number[] }>;
-  }) {
-    return data.categories
-      .map((c) => ({
-        name: c.name,
-        total: c.amounts.reduce((sum, v) => sum + v, 0),
-      }))
-      .sort((a, b) => b.total - a.total)
-      .map((c) => c.name);
+  // undefined: not known yet
+  let summary: Summary | null | undefined;
+  /** The month a summary is being written for */
+  let writing = "";
+
+  function keepSummary(key: string, next: Summary) {
+    if (user) writePageCache(user.id, `reports-ai:${key}`, next);
+    if (month === key) summary = next;
   }
 
-  // Category names ranked by the last 12 months of expense, so colors stay put
-  // when the period toggles, and a category that was large in another month
-  // keeps its own color instead of hiding in "Other".
-  $: yearRanking = yearTrend ? rankByTrendTotals(yearTrend) : [];
-
-  // One color per category for both charts. Top N get palette slots in rank order:
-  // the 12-month ranking first, then this month's named categories it lacks, then
-  // the trends period as a last resort. "No Category" (uncategorized, never in the
-  // trends data) always comes after every named category, so it only gets a slot
-  // when one is still free; otherwise it folds into "Other".
-  // A category literally named "Other" (seeded by default) never takes a slot;
-  // it folds into the merged "Other" bucket so the two never share a name.
-  $: namedRanking = [
-    ...new Set([
-      ...yearRanking,
-      ...categoryData.map((c) => c.name),
-      ...(trendData ? rankByTrendTotals(trendData) : []),
-    ]),
-  ].filter(
-    (name) => name !== CHART_OTHER_LABEL && name !== UNCATEGORIZED_LABEL,
-  );
-  $: rankedNames = categoryData.some((c) => c.name === UNCATEGORIZED_LABEL)
-    ? [...namedRanking, UNCATEGORIZED_LABEL]
-    : namedRanking;
-  $: colorMap = new Map<string, string>(
-    rankedNames
-      .slice(0, CHART_TOP_N)
-      .map((name, i): [string, string] => [name, CHART_PALETTE[i]]),
-  );
-
-  // Donut: one slice per colored category, plus one "Other" slice for the rest
-  $: expenseSlices = (() => {
-    const top = categoryData.filter((c) => colorMap.has(c.name));
-    const rest = categoryData.filter((c) => !colorMap.has(c.name));
-    if (rest.length === 0) return top;
-    return [
-      ...top,
-      {
-        name: CHART_OTHER_LABEL,
-        amount: rest.reduce((sum, c) => sum + c.amount, 0),
-      },
-    ];
-  })();
-
-  // Trends: categories outside the color map merge into one "Other" series
-  function mergeTrendSeries(
-    data: {
-      months: string[];
-      categories: Array<{ name: string; amounts: number[] }>;
-    },
-    map: Map<string, string>,
-  ) {
-    const top = data.categories
-      .filter((c) => map.has(c.name))
-      .map((c) => ({ name: c.name, amounts: c.amounts }));
-    const rest = data.categories.filter((c) => !map.has(c.name));
-    if (rest.length > 0) {
-      top.push({
-        name: CHART_OTHER_LABEL,
-        amounts: data.months.map((_, i) =>
-          rest.reduce((sum, c) => sum + c.amounts[i], 0),
-        ),
-      });
-    }
-    return { months: data.months, categories: top };
-  }
-
-  // Last `period` months of the 12-month data. Categories with nothing in that
-  // window are dropped, as the API did when asked for the shorter period.
-  function sliceTrend(data: TrendData, period: number): TrendData {
-    return {
-      months: data.months.slice(-period),
-      categories: data.categories
-        .map((c) => ({ ...c, amounts: c.amounts.slice(-period) }))
-        .filter((c) => c.amounts.some((v) => v > 0)),
-    };
-  }
-
-  $: trendData = yearTrend ? sliceTrend(yearTrend, selectedPeriod) : null;
-
-  $: trendChartData =
-    trendData && trendData.categories.length > 0
-      ? mergeTrendSeries(trendData, colorMap)
-      : null;
-
-  onMount(() => {
-    let disposed = false;
-    async function initializeReports() {
-      const signedIn = await getSignedInUser();
-      if (disposed) return;
-      user = signedIn;
-
-      if (!user) {
-        goto(resolve("/auth/login"));
-        return;
-      }
-
-      // Mark reports as visited for onboarding checklist
-      localStorage.setItem("visited_reports", "true");
-
-      window.addEventListener("online", reload);
-
-      // What this device kept of every section, so they all show at once. The
-      // targets and insights read theirs from memory when they appear.
-      const [rows, trend] = await Promise.all([
-        readMonth(user.id, selectedMonth),
-        readPageCache<StoredTrend>(user.id, "reports-trend"),
-        showStoredSummary(),
-        readPageCache(user.id, "insights"),
-        readPageCache(user.id, "targets"),
-      ]);
-      if (disposed) return;
-      if (trend?.month === localMonthString()) yearTrend = trend.data;
-      if (rows) showMonth(rows);
-      loading = false;
-
-      await Promise.all([
-        loadMonthlyData(),
-        fetchCategoryTrends(),
-        loadAISummary(),
-      ]);
-      if (disposed) return;
-
-      window.addEventListener("transactionUpdated", loadMonthlyData);
-
-      unsubscribe = realtimeManager.subscribe(
-        "reports-transactions",
-        "transactions",
-        user.id,
-        () => loadMonthlyData(),
-      );
-    }
-
-    void initializeReports();
-
-    return () => {
-      disposed = true;
-      window.removeEventListener("transactionUpdated", loadMonthlyData);
-      window.removeEventListener("online", reload);
-      trendAbortController?.abort();
-      if (unsubscribe) unsubscribe();
-    };
-  });
-
-  // Back online: load what could not be loaded before
-  function reload() {
-    void loadMonthlyData();
-    void fetchCategoryTrends();
-    void loadAISummary();
-  }
-
-  const same = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
-
-  function showMonth(transactions: MonthRow[]) {
-    // Already on the page: the donut would draw itself again
-    if (monthLoaded && same(transactions, monthlyData.transactions)) return;
-    const totalOf = (type: string) =>
-      transactions
-        .filter((t) => t.type === type)
-        .reduce((sum, t) => sum + t.amount, 0);
-    const income = totalOf("income");
-    const expense = totalOf("expense");
-    monthlyData = { income, expense, balance: income - expense, transactions };
-
-    const categoryTotals: { [key: string]: number } = {};
-    for (const t of transactions) {
-      if (t.type !== "expense") continue;
-      const name = t.categories?.name || UNCATEGORIZED_LABEL;
-      categoryTotals[name] = (categoryTotals[name] || 0) + t.amount;
-    }
-    categoryData = Object.entries(categoryTotals)
-      .map(([name, amount]) => ({ name, amount }))
-      .sort((a, b) => b.amount - a.amount);
-
-    monthLoaded = true;
-    dataLoading = false;
-  }
-
-  // The months are the ones the Month page keeps on this device
-  async function loadMonthlyData() {
+  async function loadSummary() {
     if (!user) return;
-    const requestedMonth = selectedMonth;
-    const stored = await readMonth(user.id, requestedMonth);
-    if (selectedMonth !== requestedMonth) return;
-    if (stored) {
-      showMonth(stored);
-    } else {
-      monthlyData = { income: 0, expense: 0, balance: 0, transactions: [] };
-      categoryData = [];
-      monthLoaded = false;
-      dataLoading = navigator.onLine;
-    }
-    if (!navigator.onLine) return;
-
-    const rows = await fetchMonth(user.id, requestedMonth);
-    if (selectedMonth !== requestedMonth) return;
-    if (rows) showMonth(rows);
-    dataLoading = false;
-  }
-
-  /** The summary kept on this device, or none, so another month's never stays */
-  async function showStoredSummary() {
-    if (!user) return;
-    const requestedMonth = selectedMonth;
-    const stored = await readPageCache<StoredSummary>(
+    const wanted = month;
+    const stored = await readPageCache<Summary>(
       user.id,
-      `reports-ai:${requestedMonth}`,
+      `reports-ai:${wanted}`,
     );
-    if (selectedMonth !== requestedMonth) return;
-    aiSummary = stored?.summary ?? "";
-    aiGeneratedAt = stored?.generatedAt ?? null;
-    aiIsStale = stored?.isStale ?? false;
+    if (month !== wanted) return;
+    summary = stored;
+    if (navigator.onLine) askSummary();
+    else summary ??= null;
   }
 
-  function storeSummary(month: string) {
-    if (!user) return;
-    writePageCache<StoredSummary>(user.id, `reports-ai:${month}`, {
-      summary: aiSummary,
-      generatedAt: aiGeneratedAt,
-      isStale: aiIsStale,
-    });
-  }
+  // Waits, so stepping through months does not ask for each of them
+  const askSummary = debounce(() => void fetchSummary(), 300);
 
-  async function loadAISummary() {
-    if (!user) return;
-    const requestedMonth = selectedMonth;
-    await showStoredSummary();
-    if (!navigator.onLine) return;
-
+  async function fetchSummary() {
+    const wanted = month;
     try {
       const { token } = await getAccessToken();
-
       if (!token) return;
-
       const response = await fetch(
-        `/api/ai-summary?month=${requestedMonth}&lookback=3`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
+        `/api/ai-summary?month=${wanted}&lookback=3`,
+        { headers: { Authorization: `Bearer ${token}` } },
       );
-
-      if (response.ok) {
-        const data = await response.json();
-        // Another month was chosen, or a new summary is being written
-        if (selectedMonth !== requestedMonth) return;
-        if (generatingAI && generatingMonth === requestedMonth) return;
-        aiSummary = data.summary;
-        aiGeneratedAt = data.generated_at;
-        aiIsStale = data.is_stale || false;
-        storeSummary(requestedMonth);
-      }
+      if (!response.ok) return;
+      const data = await response.json();
+      // A new one is being written
+      if (writing === wanted) return;
+      keepSummary(wanted, {
+        summary: data.summary,
+        generatedAt: data.generated_at,
+        isStale: data.is_stale || false,
+      });
     } catch (error) {
       console.error("Failed to load AI summary:", error);
+    } finally {
+      if (month === wanted) summary ??= null;
     }
   }
 
-  async function generateAISummary(forceRefresh = false) {
-    if (!monthlyData.transactions.length) {
-      toast.warning("No transactions this month");
-      return;
-    }
-
-    const month = selectedMonth;
-    generatingAI = true;
-    generatingMonth = month;
-    aiSummary = "Analyzing your spending patterns...";
-    aiIsStale = false;
-
+  async function writeSummary() {
+    const wanted = month;
+    writing = wanted;
     try {
       const { token } = await getAccessToken();
-
       const response = await fetch("/api/ai-summary", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          month,
-          lookback: 3, // 3 months of context
-          refresh: forceRefresh, // Force new generation
-        }),
+        // 3 months of context
+        body: JSON.stringify({ month: wanted, lookback: 3, refresh: true }),
       });
-
+      const data = await response.json();
       if (!response.ok) {
-        const error = await response.json();
-        if (selectedMonth === month) aiSummary = "";
-        toast.error(error.error || "Failed to generate AI summary");
+        toast.error(data.error || "Failed to generate AI summary");
         return;
       }
-
-      const data = await response.json();
-      if (selectedMonth === month) {
-        aiSummary = data.summary;
-        aiGeneratedAt = data.generated_at;
-        aiIsStale = false;
-        storeSummary(month);
-      }
+      keepSummary(wanted, {
+        summary: data.summary,
+        generatedAt: data.generated_at,
+        isStale: false,
+      });
       toast.success("AI summary ready");
     } catch (error) {
       console.error("AI summary error:", error);
-      if (selectedMonth === month) aiSummary = "";
       toast.error("Failed to generate AI summary. Please try again.");
     } finally {
-      generatingAI = false;
+      writing = "";
     }
   }
 
-  async function fetchCategoryTrends() {
-    // Abort previous request if still pending
-    if (trendAbortController) {
-      trendAbortController.abort();
+  /* ---- export ---- */
+
+  let exporting = false;
+
+  /** The rows of the chosen month, or null after telling why there are none */
+  async function rowsToExport(userId: string) {
+    const rows =
+      (navigator.onLine && (await fetchMonth(userId, month))) ||
+      (await readMonth(userId, month));
+    if (!rows) {
+      toast.error("Couldn't load this month. Check your connection.");
+      return null;
     }
-
-    // Create new AbortController for this request
-    trendAbortController = new AbortController();
-    const signal = trendAbortController.signal;
-
-    const month = localMonthString();
-    loadingTrends = !yearTrend;
-    if (!navigator.onLine) {
-      loadingTrends = false;
-      return;
-    }
-    try {
-      const { token } = await getAccessToken();
-
-      const res = await fetch(
-        `/api/reports/category-trends?period=12&month=${month}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          signal, // Pass abort signal
-        },
-      );
-
-      // Check if request was aborted
-      if (signal.aborted) return;
-
-      const result = await res.json();
-
-      if (result.success) {
-        if (!same(result.data, yearTrend)) yearTrend = result.data;
-        if (user)
-          writePageCache<StoredTrend>(user.id, "reports-trend", {
-            month,
-            data: result.data,
-          });
-      } else {
-        toast.error(result.error || "Failed to load trends");
-      }
-    } catch (error) {
-      // Ignore abort errors
-      if (error instanceof Error && error.name === "AbortError") {
-        return;
-      }
-      toast.error("Network error");
-    } finally {
-      // Only set loading false if not aborted
-      if (!signal.aborted) {
-        loadingTrends = false;
-      }
-    }
+    const queue = await readQueue(userId, [month]);
+    const all = mergeMonth(month, userId, rows, queue, []);
+    if (all.length > 0) return all;
+    toast.warning("No transactions to export");
+    return null;
   }
 
-  function exportCSV() {
-    if (!monthlyData.transactions.length) {
-      toast.warning("No transactions to export");
-      return;
-    }
-
+  async function exportMonth(write: (rows: MonthRow[]) => unknown) {
+    if (!user || exporting) return;
+    exporting = true;
     try {
-      const headers = ["Date", "Type", "Category", "Amount", "Description"];
-      const rows = monthlyData.transactions.map(
-        (t: Record<string, unknown>) => [
-          t.txn_date,
-          t.type,
-          (t.categories as { name?: string })?.name || UNCATEGORIZED_LABEL,
-          t.amount,
-          t.description || "",
-        ],
-      );
-
-      const csvContent = [headers, ...rows]
-        .map((row) => row.map((field: unknown) => `"${field}"`).join(","))
-        .join("\n");
-
-      const blob = new Blob([csvContent], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `transactions_${selectedMonth}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      toast.success("CSV exported successfully!");
+      const rows = await rowsToExport(user.id);
+      if (rows) await write(rows);
     } catch (error) {
       console.error("Export failed:", error);
-      toast.error("Failed to export CSV");
-    }
-  }
-
-  async function exportPDF() {
-    if (!monthlyData.transactions.length) {
-      toast.warning("No transactions to export");
-      return;
-    }
-
-    exportingPDF = true;
-
-    try {
-      // jsPDF is about 144 KB gzip; load it on click, not with the page
-      const { generatePDF } = await import("$lib/services/pdfExport");
-      await generatePDF({
-        transactions: monthlyData.transactions.map((t) => ({
-          date: (t as { txn_date: string }).txn_date,
-          category:
-            (t as { categories?: { name?: string } }).categories?.name ||
-            "Unknown",
-          type: (t as { type: "income" | "expense" }).type,
-          amount: (t as { amount: number }).amount,
-          description: (t as { description?: string }).description,
-        })),
-        summary: {
-          totalIncome: monthlyData.income,
-          totalExpense: monthlyData.expense,
-          netSavings: monthlyData.income - monthlyData.expense,
-          savingsRate:
-            monthlyData.income > 0
-              ? ((monthlyData.income - monthlyData.expense) /
-                  monthlyData.income) *
-                100
-              : 0,
-        },
-        period: new Date(
-          Number(selectedMonth.slice(0, 4)),
-          Number(selectedMonth.slice(5, 7)) - 1,
-          1,
-        ).toLocaleDateString("en-US", {
-          month: "long",
-          year: "numeric",
-        }),
-        chartElement: chartElement,
-        currency: "IDR",
-      });
-
-      toast.success("PDF exported successfully!");
-    } catch (error) {
-      console.error("PDF export error:", error);
-      toast.error("Failed to export PDF");
+      toast.error("Export failed. Please try again.");
     } finally {
-      exportingPDF = false;
+      exporting = false;
     }
   }
 
-  function formatCurrency(amount: number) {
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency: "IDR",
-    }).format(amount);
+  function writeCSV(rows: MonthRow[]) {
+    const table = [
+      ["Date", "Type", "Category", "Amount", "Description"],
+      ...rows.map((t) => [
+        t.txn_date,
+        t.type,
+        categoryOf(t, names),
+        t.amount,
+        t.description ?? "",
+      ]),
+    ];
+    const csv = table
+      .map((row) =>
+        row.map((field) => `"${String(field).replaceAll('"', '""')}"`).join(),
+      )
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transactions_${month}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("CSV exported successfully!");
   }
 
-  async function handleMonthChange() {
-    if (!user || loading) return;
-    await Promise.all([loadMonthlyData(), loadAISummary()]);
+  async function writePDF(rows: MonthRow[]) {
+    const period = `${monthName} ${year}`;
+    const exported = totalsOf(rows, names);
+    const totalExpense = amountOf(exported, "");
+    const netSavings = exported.income - totalExpense;
+    // jsPDF is about 138 KB gzip; load it on click, not with the page
+    const { generatePDF } = await import("$lib/services/pdfExport");
+    await generatePDF({
+      transactions: rows.map((t) => ({
+        date: t.txn_date,
+        category: categoryOf(t, names),
+        type: t.type === "income" ? "income" : "expense",
+        amount: Number(t.amount),
+        description: t.description ?? undefined,
+      })),
+      summary: {
+        totalIncome: exported.income,
+        totalExpense,
+        netSavings,
+        savingsRate:
+          exported.income > 0 ? (netSavings / exported.income) * 100 : 0,
+      },
+      categories: listOf(exported, "").map(({ name, value }) => ({
+        name,
+        amount: value,
+      })),
+      period,
+    });
+    toast.success("PDF exported successfully!");
   }
 
-  function setPeriod(period: 3 | 6 | 12) {
-    if (selectedPeriod === period || !user || loading) return;
-    selectedPeriod = period;
+  /* ---- start ---- */
+
+  function reload() {
+    void loadYear();
+    void loadSummary();
   }
+
+  onMount(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | null = null;
+
+    async function start() {
+      const signedIn = await getSignedInUser();
+      if (disposed) return;
+      if (!signedIn) {
+        void goto(resolve("/auth/login"));
+        return;
+      }
+
+      // Mark reports as visited for onboarding checklist
+      localStorage.setItem("visited_reports", "true");
+
+      // What this device kept of every section, so they all show at once. The
+      // targets and insights read theirs from memory when they appear.
+      await Promise.all([
+        readPageCache<Summary>(signedIn.id, `reports-ai:${month}`).then(
+          (stored) => (summary = stored),
+        ),
+        readPageCache(signedIn.id, "insights"),
+        readPageCache(signedIn.id, "targets"),
+      ]);
+      if (disposed) return;
+      user = signedIn;
+      reload();
+
+      window.addEventListener("online", reload);
+      window.addEventListener("transactionUpdated", loadYearSoon);
+      unsubscribe = realtimeManager.subscribe(
+        "reports-transactions",
+        "transactions",
+        signedIn.id,
+        loadYearSoon,
+      );
+    }
+
+    void start();
+
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", reload);
+      window.removeEventListener("transactionUpdated", loadYearSoon);
+      unsubscribe?.();
+    };
+  });
 </script>
 
 <svelte:head>
   <title>Reports - CZmoneY</title>
 </svelte:head>
 
-<div class="mx-auto max-w-[1040px] space-y-10">
-  <header class="flex flex-wrap items-end justify-between gap-4">
-    <div class="space-y-1">
-      <h1 class="text-xl font-semibold tracking-tight">Reports</h1>
-      <p class="text-sm text-ink-2">
-        Pick a month. Every figure on the page covers that month.
-      </p>
-    </div>
-    <div class="flex gap-2">
-      <button
-        type="button"
-        on:click={exportCSV}
-        class="min-h-11 rounded-lg border border-rule-strong px-4 text-sm hover:bg-accent active:scale-[0.98]"
-      >
-        Export CSV
-      </button>
-      <button
-        type="button"
-        on:click={exportPDF}
-        disabled={exportingPDF}
-        class="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-40 active:scale-[0.98]"
-      >
-        {exportingPDF ? "Generating" : "Export PDF"}
-      </button>
-    </div>
-  </header>
-
-  <div class="max-w-xs">
-    <label for="month-select" class="mb-1.5 block text-xs text-ink-2"
-      >Month</label
-    >
-    <input
-      id="month-select"
-      type="month"
-      bind:value={selectedMonth}
-      on:change={handleMonthChange}
-      class="h-11 w-full rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
-    />
-  </div>
-
-  {#if loading}
-    <!-- Nothing: reading this device takes a moment, a placeholder would only flash -->
-  {:else if dataLoading}
-    <div class="grid animate-pulse gap-6" aria-hidden="true">
-      <div class="h-24 w-2/3 rounded bg-muted"></div>
-      <div class="h-64 rounded bg-muted"></div>
-    </div>
-  {:else if !monthLoaded}
-    <p class="py-16 text-center text-sm text-ink-2">
-      Couldn't load this month. Check your connection.
-    </p>
-    <!-- Its figures are kept on this device -->
-    {#if user && selectedMonth === localMonthString()}
-      <MonthTargets userId={user.id} />
-    {/if}
-  {:else}
-    <!-- Month totals: one line each, the net is the figure that leads -->
-    <section aria-labelledby="h-totals" class="border-t border-border pt-5">
-      <h2 id="h-totals" class="pb-4 text-[15px] font-semibold">This month</h2>
-      <dl class="grid gap-6 md:grid-cols-3 md:gap-10">
-        <div>
-          <dt class="text-sm text-ink-2">Income</dt>
-          <dd class="amt mt-1 text-[22px] text-blue-text">
-            {formatCurrency(monthlyData.income)}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-sm text-ink-2">Expense</dt>
-          <dd class="amt mt-1 text-[22px]">
-            {formatCurrency(monthlyData.expense)}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-sm text-ink-2">Net balance</dt>
-          <dd
-            class="amt mt-1 text-[22px] {monthlyData.balance < 0
-              ? 'text-critical'
-              : ''}"
-          >
-            {monthlyData.balance < 0 ? "−" : ""}{formatCurrency(
-              Math.abs(monthlyData.balance),
-            )}
-          </dd>
-        </div>
-      </dl>
-    </section>
-
-    <!-- Targets and insights are about today, so they show for this month only -->
-    {#if user && selectedMonth === localMonthString()}
-      <MonthTargets userId={user.id} />
-      <div class="border-t border-border pt-5">
-        <SmartInsights userId={user.id} />
+<div
+  class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
+>
+  <section
+    bind:this={top}
+    class="min-w-0 wide:sticky wide:top-10 wide:self-start"
+    aria-labelledby="h-reports"
+  >
+    <div class="flex items-center justify-between">
+      <div class="pick">
+        <h1 id="h-reports">
+          <span class="sr-only">Reports,</span>
+          {monthName}
+          {year}
+        </h1>
+        <svg viewBox="0 0 12 12" aria-hidden="true"
+          ><path d="m2 4 4 4 4-4" /></svg
+        >
+        <input
+          id="month-select"
+          type="month"
+          value={month}
+          aria-label="Choose a month"
+          on:click={showMonthPicker}
+          on:change={pickMonth}
+        />
       </div>
-    {/if}
-
-    <!-- AI summary -->
-    <section aria-labelledby="h-ai" class="border-t border-border pt-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-3 pb-4">
-        <h2 id="h-ai" class="text-[15px] font-semibold">AI summary</h2>
+      <div class="-mr-3 flex">
         <button
           type="button"
-          on:click={() => generateAISummary(true)}
-          disabled={generatingAI || !monthlyData.transactions.length}
-          class="min-h-10 rounded-lg border border-rule-strong px-4 text-sm hover:bg-accent disabled:opacity-40"
+          class="step"
+          aria-label="Previous month"
+          on:click={() => stepMonth(-1)}
+          ><svg viewBox="0 0 18 18" aria-hidden="true"
+            ><path d="M11 3 5 9l6 6" /></svg
+          ></button
         >
-          {generatingAI
-            ? "Generating"
-            : aiSummary
-              ? "Refresh"
-              : "Generate summary"}
-        </button>
+        <button
+          type="button"
+          class="step"
+          aria-label="Next month"
+          on:click={() => stepMonth(1)}
+          ><svg viewBox="0 0 18 18" aria-hidden="true"
+            ><path d="m7 3 6 6-6 6" /></svg
+          ></button
+        >
       </div>
+    </div>
 
-      {#if aiSummary}
-        {#if aiIsStale}
-          <p class="mb-3 flex items-center gap-2 text-sm text-warning">
-            <i
-              class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
-            ></i>
-            Data has changed since this summary. Refresh for updated insights.
-          </p>
-        {:else if aiGeneratedAt}
-          <p class="mb-3 font-mono text-xs text-ink-3">
-            Up to date, as of {new Date(aiGeneratedAt).toLocaleString("id-ID", {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </p>
-        {/if}
-        <p class="border-l-2 border-primary pl-4 text-[15px] leading-relaxed">
-          {aiSummary}
-        </p>
-        <!-- prettier-ignore -->
-        <p class="mt-4 text-xs text-ink-3">
-          Longer descriptions give the AI more to work with. "Bus ticket Jakarta to Bandung" tells it more than "transport".
-        </p>
-      {:else if !monthlyData.transactions.length}
-        <p class="text-sm text-ink-2">
-          No transactions this month. Add some to get AI insights.
-        </p>
-      {:else}
-        <p class="text-sm text-ink-2">
-          Generate a summary for an AI read on this month's spending.
-        </p>
-      {/if}
-    </section>
+    {#if deviceRead && !total && !loading}
+      <p class="max-w-prose py-10 text-ink-2">
+        Couldn't load {monthName}
+        {year}. Check your connection.
+      </p>
+    {:else if deviceRead}
+      <p class="caption truncate">
+        {category || "Spent"} in {monthName}, in Rp
+      </p>
+      <BigFigure
+        class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36"
+        value={total ? digits(amount) : ""}
+        spoken={total ? `Rp ${digits(amount)}` : "Loading"}
+        instant={dragging}
+      />
+      <p class="caption">{note}</p>
+      <YearLetters
+        class="mt-5 h-[clamp(180px,36dvh,310px)] wide:h-[clamp(200px,calc(100dvh-480px),420px)]"
+        {months}
+        {values}
+        selected={month}
+        on:pick={({ detail }) => {
+          dragging = detail.dragging;
+          openMonth(detail.month);
+        }}
+      />
+      <p class="say">{sentence}</p>
+    {/if}
+  </section>
 
-    <!-- Category trends -->
-    <section aria-labelledby="h-trends" class="border-t border-border pt-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-3 pb-4">
-        <h2 id="h-trends" class="text-[15px] font-semibold">Category trends</h2>
-        <div class="flex gap-1 text-sm" role="group" aria-label="Period">
-          {#each [3, 6, 12] as period (period)}
-            <button
-              type="button"
-              aria-pressed={selectedPeriod === period}
-              aria-label="{period} months"
-              on:click={() => setPeriod(period as 3 | 6 | 12)}
-              class="min-h-10 rounded-lg px-3 whitespace-nowrap {selectedPeriod ===
-              period
-                ? 'bg-blue-wash text-foreground underline decoration-primary underline-offset-4'
-                : 'text-ink-2 hover:text-foreground'}"
-            >
-              <!-- "months" does not fit three times on a Fold cover screen -->
-              {period}<span class="max-[21rem]:hidden">&nbsp;months</span><span
-                class="min-[21rem]:hidden">&nbsp;mo</span
+  {#if user && total}
+    <div class="min-w-0">
+      <section aria-labelledby="h-categories">
+        <h2 id="h-categories" class="sr-only">Categories</h2>
+        <ul class="pt-4 wide:pt-0">
+          <!-- "" is all of them -->
+          {#each [{ name: "", value: spent }, ...list] as { name, value } (name)}
+            <li>
+              <button
+                type="button"
+                class="category"
+                aria-pressed={category === name}
+                on:click={() => pickCategory(name)}
               >
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      {#if loadingTrends}
-        <div class="h-96 animate-pulse rounded bg-muted"></div>
-      {:else if trendChartData}
-        <!-- The height ApexCharts gives itself once it is drawn -->
-        <div class="min-h-[415px]">
-          <CategoryTrendsChart data={trendChartData} colors={colorMap} />
-        </div>
-      {:else}
-        <p class="py-10 text-center text-sm text-ink-2">
-          No expense data for this period.
-        </p>
-      {/if}
-    </section>
-
-    <!-- Expense split -->
-    {#if categoryData.length > 0}
-      <section aria-labelledby="h-split" class="border-t border-border pt-5">
-        <h2 id="h-split" class="pb-4 text-[15px] font-semibold">
-          Expense by category
-        </h2>
-        <div bind:this={chartElement}>
-          <CategoryChart categories={expenseSlices} colors={colorMap} />
-        </div>
-        <ul class="mt-6">
-          {#each categoryData as category (category.name)}
-            <li
-              class="flex items-baseline justify-between gap-4 border-t border-border py-3"
-            >
-              <span class="min-w-0 truncate text-[15px]">{category.name}</span>
-              <span class="amt shrink-0 text-[15px]"
-                >{formatCurrency(category.amount)}</span
-              >
+                <b>{name || "Everything"}</b>
+                <span>{digits(value)}</span>
+                <span class="share"
+                  >{name && spent ? shareOf(value, spent) : ""}</span
+                >
+              </button>
             </li>
           {/each}
         </ul>
       </section>
-    {:else}
-      <p class="border-t border-border pt-8 text-center text-sm text-ink-2">
-        No expense data for this month.
-      </p>
-    {/if}
+
+      <section class="pt-10" aria-labelledby="h-ai">
+        <div class="flex min-h-11 items-center justify-between gap-4">
+          <h2 id="h-ai" class="text-xl font-semibold">AI summary</h2>
+          {#if spent > 0 || total.income > 0}
+            <button
+              type="button"
+              class="action"
+              disabled={writing !== ""}
+              on:click={writeSummary}
+            >
+              {writing === month ? "Writing" : summary ? "Refresh" : "Generate"}
+            </button>
+          {/if}
+        </div>
+        <div class="min-h-[130px]">
+          {#if spent === 0 && total.income === 0}
+            <p class="text-ink-2">Nothing to summarize in {monthName}.</p>
+          {:else if writing === month}
+            <p class="text-ink-2">Reading your transactions.</p>
+          {:else if summary}
+            <p class="max-w-prose leading-relaxed">{summary.summary}</p>
+            {#if summary.isStale}
+              <p class="mt-3 flex items-baseline gap-2 text-sm text-warning">
+                <i
+                  class="inline-block size-[9px] flex-none bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
+                ></i>
+                Your transactions changed since this was written.
+              </p>
+            {:else if summary.generatedAt}
+              <p class="mt-3 text-sm text-ink-2">
+                Written {new Date(summary.generatedAt).toLocaleString("en-GB", {
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}. Longer descriptions make it more specific.
+              </p>
+            {/if}
+          {:else if summary === null}
+            <p class="text-ink-2">
+              A few sentences about where {monthName} went, compared with the three
+              months before it.
+            </p>
+          {/if}
+        </div>
+      </section>
+
+      <!-- Insights and targets are about today, so they show for this month only -->
+      {#if month === current}
+        <SmartInsights userId={user.id} />
+        <MonthTargets userId={user.id} />
+      {/if}
+
+      <section class="pt-10" aria-label="Export {monthName}">
+        <div class="flex gap-6">
+          <button
+            type="button"
+            class="action"
+            disabled={exporting}
+            on:click={() => exportMonth(writeCSV)}>Export CSV</button
+          >
+          <button
+            type="button"
+            class="action"
+            disabled={exporting}
+            on:click={() => exportMonth(writePDF)}>Export PDF</button
+          >
+        </div>
+      </section>
+    </div>
   {/if}
 </div>
+
+<style>
+  /* The month picker of the Month page */
+  .pick {
+    position: relative;
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pick h1 {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .pick svg {
+    width: 12px;
+    height: 12px;
+    color: var(--color-ink-2);
+  }
+
+  .pick input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .pick:has(input:focus-visible) {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  .step {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+  }
+
+  .step svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .pick svg,
+  .step svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+  }
+
+  .caption {
+    min-height: 24px;
+    color: var(--color-ink-2);
+    font-size: 15px;
+  }
+
+  .say {
+    max-width: 32em;
+    min-height: 3lh;
+    padding-top: 20px;
+    font-size: 20px;
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+
+  .category {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: baseline;
+    gap: 12px;
+    padding: 11px 0;
+    color: var(--color-ink-2);
+    text-align: right;
+  }
+
+  .category b {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-variation-settings:
+      "wdth" 75,
+      "wght" 500;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: font-variation-settings 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+
+  .category[aria-pressed="true"],
+  .category:hover {
+    color: var(--color-foreground);
+  }
+
+  .category[aria-pressed="true"] b {
+    font-variation-settings:
+      "wdth" 120,
+      "wght" 800;
+  }
+
+  .share {
+    width: 40px;
+    flex: none;
+    color: var(--color-ink-2);
+    font-size: 15px;
+  }
+
+  .action {
+    min-height: 44px;
+    flex: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  .action:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* The widest names, next to an amount of nine digits */
+  @media (width <= 27rem) {
+    .category[aria-pressed="true"] b {
+      font-variation-settings:
+        "wdth" 100,
+        "wght" 800;
+    }
+  }
+
+  /* Galaxy Fold cover (280px) */
+  @media (width <= 20rem) {
+    .caption {
+      font-size: 12px;
+    }
+
+    .say {
+      font-size: 17px;
+    }
+
+    .category b {
+      font-size: 17px;
+    }
+
+    .category[aria-pressed="true"] b {
+      font-variation-settings:
+        "wdth" 75,
+        "wght" 800;
+    }
+  }
+</style>

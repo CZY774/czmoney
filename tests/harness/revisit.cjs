@@ -27,7 +27,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   const checks = {
     Month: { content: 'text=Gaji bulanan >> visible=true' },
     Budgets: { content: 'button.budget:visible' },
-    Reports: { content: '.apexcharts-canvas:visible' },
+    Reports: { content: 'button.category:visible >> text=Everything' },
     Settings: { content: 'h2:visible >> text=Invested assets' },
   };
   const results = [];
@@ -67,8 +67,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
       const look = () => {
         const main = document.querySelector("main");
         if (main) {
-          // The donut has a placeholder of its own size until the chart library is there
-          seen.waited ||= /^Loading$/m.test(main.innerText) || [...main.querySelectorAll(".animate-pulse")].some((el) => !el.textContent.includes("Loading chart"));
+          seen.waited ||= /^Loading$/m.test(main.innerText) || main.querySelector(".animate-pulse") !== null;
           const last = seen.heights.at(-1);
           if (main.textContent.toLowerCase().includes(word.toLowerCase()) && (!last || Math.abs(main.scrollHeight - last[1]) > 2)) seen.heights.push([Math.round(performance.now()), main.scrollHeight]);
         }

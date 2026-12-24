@@ -67,10 +67,6 @@
     fourPercent?.snapshot && fourPercent.target > 0
       ? (fourPercent.snapshot.amount / fourPercent.target) * 100
       : null;
-  $: keptPct =
-    balance && balance.income > 0
-      ? Math.min(100, Math.max(0, (balance.total / balance.income) * 100))
-      : 0;
 
   onMount(() => {
     void load();
@@ -181,223 +177,156 @@
 </script>
 
 {#if balance}
-  <section aria-labelledby="h-targets" class="border-t border-border pt-5">
-    <h2 id="h-targets" class="pb-4 text-[15px] font-semibold">Targets</h2>
-    <div class="grid gap-7 md:grid-cols-2 md:gap-10">
-      {#if profile.savings_target > 0}
+  <section class="pt-10" aria-labelledby="h-targets">
+    <h2 id="h-targets" class="flex min-h-11 items-center text-xl font-semibold">
+      Targets
+    </h2>
+    <dl class="space-y-4">
+      {#if profile.savings_target > 0 && balance.income > 0}
         <div>
-          <div class="flex items-baseline justify-between gap-3">
-            <span class="text-sm text-ink-2">Savings target</span>
-            <span class="amt text-[22px] leading-none"
-              >{formatPct(savingsPct)}</span
-            >
-          </div>
-          <div
-            class="mt-3 h-1.5 rounded-sm bg-blue-track"
-            role="img"
-            aria-label="{formatPct(savingsPct)} of savings target"
-          >
-            <i
-              class="block h-full rounded-r-sm bg-primary"
-              style="width: {savingsPct}%"
-            ></i>
-          </div>
-          <p
-            class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
-          >
-            <span
-              >Rp {formatFigure(balance.total)} of Rp {formatFigure(
-                profile.savings_target,
-              )}</span
-            >
-            <span
-              >Rp {formatFigure(
-                Math.max(0, profile.savings_target - balance.total),
-              )} to go</span
-            >
-          </p>
+          <dt>Saved this month</dt>
+          <dd class="amt">
+            {balance.total < 0 ? "−" : ""}{formatFigure(balance.total)}
+          </dd>
+          <dd class="more">
+            {formatPct(savingsPct)} of your {formatFigure(
+              profile.savings_target,
+            )} target
+          </dd>
         </div>
       {/if}
-
       {#if profile.monthly_income > 0}
         <div>
-          <div class="flex items-baseline justify-between gap-3">
-            <span class="text-sm text-ink-2">Spent of monthly income</span>
-            <span
-              class="amt text-[22px] leading-none {spendingAhead
-                ? 'text-warning'
-                : ''}">{formatPct(spentPct)}</span
-            >
-          </div>
-          <div
-            class="relative mt-3 h-1.5 rounded-sm {spendingAhead
-              ? 'bg-warning-track'
-              : 'bg-blue-track'}"
-            role="img"
-            aria-label="{formatPct(
-              spentPct,
-            )} of monthly income spent, {formatPct(pacePct)} of the month gone"
-          >
-            <i
-              class="block h-full rounded-r-sm {spendingAhead
-                ? 'bg-warning'
-                : 'bg-primary'}"
-              style="width: {Math.min(100, spentPct)}%"
-            ></i>
-            <b
-              class="absolute -top-1 -bottom-1 w-0.5 -ml-px rounded-full bg-foreground shadow-[0_0_0_2px_var(--color-background)]"
-              style="left: {pacePct}%"
-              title="Today, day {dayOfMonth} of {daysInMonth}"
-            ></b>
-          </div>
-          <p
-            class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
-          >
-            <span
-              >Rp {formatFigure(balance.expense)} of Rp {formatFigure(
-                profile.monthly_income,
-              )}</span
-            >
-            <span class="inline-flex items-center gap-2">
-              {#if spendingAhead}
-                <i
-                  class="inline-block size-[9px] bg-warning [clip-path:polygon(50%_4%,100%_96%,0_96%)]"
-                ></i>Faster than the month
-              {:else}
-                {formatPct(pacePct)} of the month gone
-              {/if}
-            </span>
-          </p>
+          <dt>Spent of monthly income</dt>
+          <dd class="amt" class:text-warning={spendingAhead}>
+            {formatPct(spentPct)}
+          </dd>
+          <dd class="more">
+            {formatFigure(balance.expense)} of {formatFigure(
+              profile.monthly_income,
+            )}, {#if spendingAhead}<span class="text-warning"
+                ><i></i>faster than the month</span
+              >{:else}{formatPct(pacePct)} of the month gone{/if}
+          </dd>
         </div>
       {/if}
-    </div>
-    <dl class="mt-6 grid gap-2.5">
       {#if ytd}
-        <div class="flex flex-wrap items-baseline gap-x-2.5">
-          <dt class="text-sm text-ink-2">
-            Expense this year<button
+        <div>
+          <dt>
+            Spent this year<button
               type="button"
-              class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showYtdNote
-                ? 'text-blue-text'
-                : 'text-ink-3 hover:text-foreground'}"
+              class="info"
               aria-label="How expense this year is counted"
               aria-expanded={showYtdNote}
               aria-controls="ytd-note"
               on:click={() => (showYtdNote = !showYtdNote)}
-              ><svg
-                class="size-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"
                 ><circle cx="12" cy="12" r="10" /><path
                   d="M12 16v-4M12 8h.01"
                 /></svg
               ></button
             >
           </dt>
-          <i
-            class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
-          ></i>
-          <dd class="amt text-[15px]">Rp {formatFigure(ytd.current)}</dd>
+          <dd class="amt">{formatFigure(ytd.current)}</dd>
+          <dd class="more">
+            {formatFigure(ytd.previous)} in the same period last year
+          </dd>
           {#if showYtdNote}
             <!-- prettier-ignore -->
-            <dd id="ytd-note" class="mt-1 basis-full max-w-prose text-xs leading-relaxed text-ink-3">All expenses from 1 January to today. The line below covers 1 January to the same date last year.</dd>
+            <dd id="ytd-note" class="more">All expenses from 1 January to today, next to 1 January to the same date last year.</dd>
           {/if}
         </div>
       {/if}
       {#if fourPercent}
-        <div class="flex flex-wrap items-baseline gap-x-2.5">
-          <dt class="text-sm text-ink-2">
+        <div>
+          <dt>
             4% rule target<button
               type="button"
-              class="-my-1.5 ml-0.5 inline-grid size-6 align-middle place-items-center rounded {showFourPercentNote
-                ? 'text-blue-text'
-                : 'text-ink-3 hover:text-foreground'}"
+              class="info"
               aria-label="What the 4% rule target means"
               aria-expanded={showFourPercentNote}
               aria-controls="four-percent-note"
               on:click={() => (showFourPercentNote = !showFourPercentNote)}
-              ><svg
-                class="size-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"
                 ><circle cx="12" cy="12" r="10" /><path
                   d="M12 16v-4M12 8h.01"
                 /></svg
               ></button
             >
           </dt>
-          <i
-            class="min-w-3 flex-1 -translate-y-1 border-b border-dotted border-rule-strong"
-          ></i>
-          <dd class="amt text-[15px]">
-            Rp {formatFigure(fourPercent.target)}
+          <dd class="amt">{formatFigure(fourPercent.target)}</dd>
+          <dd class="more">
+            {#if fourPercent.snapshot}
+              {formatFigure(fourPercent.snapshot.amount)} invested on {formatShortDate(
+                fourPercent.snapshot.as_of,
+              )}{fourPercentPct === null
+                ? ""
+                : `, ${formatPct(fourPercentPct)} of it`}
+            {:else}
+              <a
+                href={resolve("/settings")}
+                data-sveltekit-preload-data
+                class="text-blue-text underline underline-offset-4"
+                >Add invested assets</a
+              > to track progress.
+            {/if}
           </dd>
           {#if showFourPercentNote}
             <!-- prettier-ignore -->
-            <dd id="four-percent-note" class="mt-1 basis-full max-w-prose text-xs leading-relaxed text-ink-3">Invested assets that would let you withdraw 4% a year to cover what you spent in the last 12 months. It is 25 × Rp {formatFigure(Math.round(fourPercent.target / 25))}, your expenses over the last 12 months. Progress uses the latest invested assets entry in Settings.</dd>
+            <dd id="four-percent-note" class="more">Invested assets that would let you withdraw 4% a year to cover what you spent in the last 12 months. It is 25 × Rp {formatFigure(Math.round(fourPercent.target / 25))}, your expenses over the last 12 months. Progress uses the latest invested assets entry in Settings.</dd>
           {/if}
         </div>
       {/if}
     </dl>
-    {#if balance.income > 0}
-      <div
-        class="mt-6 flex h-2 gap-0.5"
-        role="img"
-        aria-label="{formatPct(keptPct)} of income kept, {formatPct(
-          100 - keptPct,
-        )} spent"
-      >
-        <i
-          class="block h-full rounded-l-sm bg-primary"
-          style="width: {keptPct}%"
-        ></i>
-        <i class="block h-full flex-1 rounded-r-sm bg-spent"></i>
-      </div>
-      <p
-        class="mt-2 flex flex-wrap justify-between gap-x-3 font-mono text-xs text-ink-3"
-      >
-        <span class="inline-flex items-center gap-2"
-          ><i class="size-2 rounded-sm bg-primary"></i>{formatPct(keptPct)} of income
-          kept</span
-        >
-        <span class="inline-flex items-center gap-2"
-          ><i class="size-2 rounded-sm bg-spent"></i>{formatPct(100 - keptPct)} spent</span
-        >
-      </p>
-    {/if}
-
-    {#if ytd}
-      <p class="mt-4 font-mono text-xs text-ink-3">
-        Same period last year Rp {formatFigure(ytd.previous)}
-      </p>
-    {/if}
-
-    {#if fourPercent}
-      {#if fourPercent.snapshot}
-        <!-- prettier-ignore -->
-        <p class="mt-2 font-mono text-xs text-ink-3">
-                {fourPercentPct !== null ? `${formatPct(fourPercentPct)} of target, ` : ""}Rp {formatFigure(fourPercent.snapshot.amount)} invested as of {formatShortDate(fourPercent.snapshot.as_of)}
-              </p>
-      {:else}
-        <p class="mt-2 text-sm text-ink-2">
-          <a
-            href={resolve("/settings")}
-            data-sveltekit-preload-data
-            class="text-blue-text underline-offset-4 hover:underline"
-            >Add invested assets</a
-          > to track progress.
-        </p>
-      {/if}
-    {/if}
   </section>
 {/if}
+
+<style>
+  dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 12px;
+  }
+
+  .more {
+    max-width: 65ch;
+    flex-basis: 100%;
+    color: var(--color-ink-2);
+    font-size: 15px;
+  }
+
+  .more i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    background: currentColor;
+    clip-path: polygon(50% 4%, 100% 96%, 0 96%);
+  }
+
+  .info {
+    display: inline-grid;
+    width: 44px;
+    height: 44px;
+    margin: -12px -8px -12px -4px;
+    place-items: center;
+    vertical-align: middle;
+    color: var(--color-ink-2);
+  }
+
+  .info[aria-expanded="true"] {
+    color: var(--color-blue-text);
+  }
+
+  .info svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>
