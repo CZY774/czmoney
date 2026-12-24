@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import {
     supabase,
@@ -59,7 +59,8 @@
   $: rows = user
     ? mergeMonth(month, user.id, serverRows ?? [], queue, local)
     : [];
-  $: days = dayTotals(month, rows);
+  $: shownRows = landing ? beforeLanding(rows, landing) : rows;
+  $: days = dayTotals(month, shownRows);
   $: income = days.reduce((sum, d) => sum + d.income, 0);
   $: spent = days.reduce((sum, d) => sum + d.spent, 0);
   $: missing = serverRows === null && !reading;
@@ -138,6 +139,16 @@
 
   /* ---- saves on their way ---- */
 
+  // The add form covers the page while it closes. Until it is gone, the month
+  // stays as it was before the save, so the change happens in view.
+  let landing: { key: string; before?: MonthRow } | null = null;
+  let growing = false;
+
+  const beforeLanding = (
+    all: MonthRow[],
+    { key, before }: NonNullable<typeof landing>,
+  ) => all.flatMap((row) => (keyOf(row) === key ? (before ?? []) : row));
+
   // New rows keep the key of their first id, so the element and its flash
   // survive the change to the server id
   const firstIds = new SvelteMap<string, string>();
@@ -169,11 +180,11 @@
   function handleFormSuccess(event: CustomEvent<MonthRow>) {
     const row = event.detail;
     const isNew = row.id.startsWith("temp-");
+    landing = { key: keyOf(row), before: rows.find((r) => r.id === row.id) };
     local = [
       ...local.filter((c) => c.id !== row.id),
       { id: row.id, action: isNew ? "create" : "update", row },
     ];
-    markFresh(keyOf(row), isNew ? "new" : "edit");
   }
 
   // The server rejected the save, or it never went out
@@ -224,9 +235,50 @@
     description?: string;
   } | null = null;
 
-  function openAddForm() {
+  let formFrom: Element | null = null;
+  let formDate = todayKey;
+  let categoryUse: Record<string, number> = {};
+  let calendar: MonthCalendar | undefined;
+
+  const keyOfDay = (day: number) => `${month}-${String(day).padStart(2, "0")}`;
+
+  function openAddForm(from: Element | null = null) {
     editing = null;
+    openForm(from);
+  }
+
+  function openForm(from: Element | null) {
+    formFrom = from;
+    formDate = selected ? keyOfDay(selected) : localDateString();
+    categoryUse = {};
+    for (const { category_id: id } of rows)
+      if (id) categoryUse[id] = (categoryUse[id] ?? 0) + 1;
     showForm = true;
+  }
+
+  /** Brings the date of a new transaction into view, in its own month */
+  async function placeOf(date: string) {
+    const day = Number(date.slice(8, 10));
+    if (date.slice(0, 7) !== month) void openMonth(date.slice(0, 7));
+    else if (selected) selected = listDay = day;
+    window.scrollTo(0, 0);
+    await tick();
+    const place = calendar?.placeOf(day) ?? null;
+    const tabBar = window.innerWidth < 768 ? 76 : 0;
+    if (place && place.bottom > window.innerHeight - tabBar) {
+      window.scrollTo(0, place.bottom - window.innerHeight + tabBar + 24);
+      place.y -= window.scrollY;
+    }
+    return place;
+  }
+
+  function handleFormClosed() {
+    editing = null;
+    if (!landing) return;
+    markFresh(landing.key, landing.before ? "edit" : "new");
+    landing = null;
+    growing = true;
+    setTimeout(() => (growing = false), 600);
   }
 
   // Opened from an "Add transaction" button, including the tab bar one while
@@ -236,9 +288,9 @@
     openAddForm();
   }
 
-  function openEditForm(row: MonthRow) {
+  function openEditForm(row: MonthRow, from: Element | null) {
     editing = { ...row } as NonNullable<typeof editing>;
-    showForm = true;
+    openForm(from);
   }
 
   let toDelete: MonthRow | null = null;
@@ -585,10 +637,12 @@
           {/if}
         </div>
         <MonthCalendar
+          bind:this={calendar}
           {month}
           {days}
           {selected}
           {todayKey}
+          {growing}
           on:pick={(e) => pickDay(e.detail.day, e.detail.dragging)}
         />
       {/if}
@@ -597,14 +651,14 @@
     <div class="min-w-0 pt-5 wide:pt-0">
       {#if !missing || rows.length > 0}
         <MonthList
-          {rows}
+          rows={shownRows}
           day={listDay}
           loading={reading}
           {categoryNames}
           {keyOf}
           fresh={freshRows}
-          on:add={openAddForm}
-          on:edit={(e) => openEditForm(e.detail)}
+          on:add={(e) => openAddForm(e.detail.from)}
+          on:edit={(e) => openEditForm(e.detail.row, e.detail.from)}
           on:delete={(e) => {
             toDelete = e.detail;
             confirmingDelete = true;
@@ -618,12 +672,13 @@
     bind:isOpen={showForm}
     {categories}
     transaction={editing}
+    date={formDate}
+    usage={categoryUse}
+    origin={formFrom}
+    {placeOf}
     on:success={handleFormSuccess}
     on:failed={handleFormFailed}
-    on:close={() => {
-      showForm = false;
-      editing = null;
-    }}
+    on:close={handleFormClosed}
   />
 
   <ConfirmDialog

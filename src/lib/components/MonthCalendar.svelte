@@ -25,6 +25,8 @@
   export let height = 0;
   /** Days after this one are drawn as not here yet, to play a month day by day */
   export let upTo = 31;
+  /** Dates grow to their new weight instead of jumping to it */
+  export let growing = false;
 
   const dispatch = createEventDispatcher<{
     pick: { day: number; dragging: boolean };
@@ -167,6 +169,24 @@
       date.style.fontVariationSettings = shape.variation;
       return shape;
     });
+  }
+
+  /** Where the figure of a day stands once the calendar has settled */
+  export function placeOf(day: number) {
+    if (!ready || !width || cells.filter(Boolean).length < days.length)
+      return null;
+    aim();
+    const x = edges(goal.cols, width);
+    const y = edges(goal.rows, goal.height);
+    const c = (lead + day - 1) % 7;
+    const r = Math.floor((lead + day - 1) / 7);
+    const box = calendar.getBoundingClientRect();
+    return new DOMRect(
+      box.left + x[c],
+      box.top + y[r] + 5,
+      x[c + 1] - x[c] - GAP,
+      y[r + 1] - y[r] - LABEL,
+    );
   }
 
   function draw() {
@@ -342,7 +362,7 @@
   bind:this={calendar}
   class="calendar"
   class:ready
-  class:playing={upTo < days.length}
+  class:playing={growing || upTo < days.length}
   role="group"
   aria-label="Spending per day, {monthName} {year}"
   on:pointerdown={(e) => (start = { x: e.clientX, y: e.clientY })}
@@ -425,7 +445,7 @@
     pointer-events: none;
   }
 
-  /* A day that appears grows from thin to its own weight */
+  /* A day that appears or gets a transaction grows to its own weight */
   .playing .date {
     transition:
       font-variation-settings 0.3s cubic-bezier(0.2, 0.9, 0.2, 1),

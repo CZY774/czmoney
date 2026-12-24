@@ -23,11 +23,15 @@ async function main() {
       reducedMotion: reduced ? "reduce" : "no-preference",
     });
     await mock(context);
-    // Registered after mock(), so it answers first: a POST gets a saved row back
+    // Registered after mock(), so it answers first: a POST gets a saved row back, and later reads have it
+    const saved = [];
+    await context.route(SUPA + "/rest/v1/transactions**", (route) => (route.request().method() === "GET" ? json(route, [...saved, ...transactions]) : route.fallback()));
     await context.route(BASE + "/api/transactions", async (route) => {
       if (route.request().method() === "POST") {
         const b = JSON.parse(route.request().postData() || "{}");
-        return json(route, { success: true, data: { id: "srv-" + Date.now(), user_id: UID, txn_date: b.txn_date, type: b.type, amount: b.amount, description: b.description, category_id: b.category_id || null, created_at: new Date().toISOString() } }, 201);
+        const row = { id: "srv-" + Date.now(), user_id: UID, txn_date: b.txn_date, type: b.type, amount: b.amount, description: b.description, category_id: b.category_id || null, created_at: new Date().toISOString() };
+        saved.push(row);
+        return json(route, { success: true, data: row }, 201);
       }
       return json(route, { success: true, data: {} }, 200);
     });
@@ -203,11 +207,13 @@ async function main() {
   await page.locator("#txn-amount").fill("12345");
   await page.locator("#txn-description").fill("Toast check item");
   await page.locator("form:has(#txn-amount) button[type=submit]").click();
+  // The row shows once the form has shrunk into its date
+  await page.locator("form:has(#txn-amount)").waitFor({ state: "detached" });
   await sleep(100);
   const logged = await page.evaluate(() => window.__toasts || []);
   check("h adding online logs no toast (window.__toasts empty)", logged.length === 0, JSON.stringify(logged.map((x) => x.text)));
   const rowAnims = await page.locator("li", { hasText: "Toast check item" }).first().evaluate((el) => el.getAnimations().map((a) => a.animationName));
-  check("h new row has a running animation at 100ms", rowAnims.length > 0 && rowAnims.some((n) => /fresh-glow/.test(n)), JSON.stringify(rowAnims));
+  check("h new row has a running animation 100ms after the form is gone", rowAnims.length > 0 && rowAnims.some((n) => /fresh-glow/.test(n)), JSON.stringify(rowAnims));
   check("h no page errors on Month", m.errors.length === 0, JSON.stringify(m.errors));
   await m.context.close();
 

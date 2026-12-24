@@ -17,8 +17,9 @@
   export let fresh: Map<string, "new" | "edit">;
 
   const dispatch = createEventDispatcher<{
-    add: void;
-    edit: MonthRow;
+    /** `from` is what the form grows out of */
+    add: { from: Element };
+    edit: { row: MonthRow; from: Element | null };
     delete: MonthRow;
   }>();
 
@@ -148,7 +149,11 @@
                   <button
                     type="button"
                     class="action"
-                    on:click={() => dispatch("edit", row)}>Edit</button
+                    on:click={(e) =>
+                      dispatch("edit", {
+                        row,
+                        from: e.currentTarget.closest("li"),
+                      })}>Edit</button
                   >
                   <button
                     type="button"
@@ -172,7 +177,10 @@
         {/if}
       </p>
       {#if !filtering && !day}
-        <button type="button" class="action" on:click={() => dispatch("add")}
+        <button
+          type="button"
+          class="action"
+          on:click={(e) => dispatch("add", { from: e.currentTarget })}
           >Add a transaction</button
         >
       {/if}

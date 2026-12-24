@@ -75,9 +75,9 @@ eval(src + `
   await sleep(800);
   await page.locator('a[aria-label="Add transaction"]').first().click();
   await page.locator("#txn-amount").waitFor({ state: "visible", timeout: 10000 });
-  await page.waitForFunction(() => document.querySelectorAll("#txn-category option").length > 1, null, { timeout: 4000 }).catch(() => {});
-  const options = await page.$$eval("#txn-category option", (os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
-  console.log("c. #txn-category options offline:", JSON.stringify(options.map((o) => o.label)));
+  await page.waitForFunction(() => document.querySelectorAll("input[name=txn-category]").length > 1, null, { timeout: 4000 }).catch(() => {});
+  const options = await page.$$eval("input[name=txn-category]", (os) => os.map((o) => ({ value: o.value, label: o.parentElement.textContent.trim() })));
+  console.log("c. categories offline:", JSON.stringify(options.map((o) => o.label)));
   const expenseNames = ["Food & Drink", "Transport", "Shopping", "Bills & Utilities", "Entertainment", "Healthcare", "Personal Care", "Education", "Other"];
   const hasAllExpense = expenseNames.every((n) => options.some((o) => o.label === n));
   check("c options include the fixture expense categories", hasAllExpense);
@@ -85,7 +85,7 @@ eval(src + `
 
   // d. Pick Food & Drink (c3), submit offline, then go online and watch the sync POST
   const pickId = options.some((o) => o.value === "c3") ? "c3" : "";
-  await page.locator("#txn-category").selectOption(pickId);
+  await page.locator("label:has(input[name=txn-category][value=" + JSON.stringify(pickId) + "])").click();
   await page.locator("#txn-amount").fill("12345");
   await page.locator("#txn-description").fill("Harness category item");
   const savedFrom = await toastMark(page);

@@ -231,7 +231,7 @@ const toastLogged = (page, text, { exact = false, timeout = 8000, from = 0 } = {
 const toastLoggedCount = (page, text, { exact = false, from = 0 } = {}) =>
   page.evaluate(([t, e, f]) => (window.__toasts || []).slice(f).filter((x) => (e ? x.text === t : x.text.includes(t))).length, [text, exact, from]);
 
-// ---- form check: "+" opens the add form, Cancel stays reachable ----
+// ---- form check: "+" opens the add form, Close and Save stay reachable ----
 const FORM_DEVICES = [["se-land", 667, 375, true], ["se-port", 375, 667, true], ["fold-cover", 344, 882, true], ["laptop", 1365, 901, false]];
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
@@ -251,21 +251,21 @@ const FORM_DEVICES = [["se-land", 667, 375, true], ["se-port", 375, 667, true], 
       if (!d) return { open: false };
       const r = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
       const btns = [...d.querySelectorAll("button")];
-      const cancel = btns.find((b) => b.textContent.trim() === "Cancel");
+      const close = btns.find((b) => b.getAttribute("aria-label") === "Close");
       const add = btns.find((b) => b.getAttribute("type") === "submit");
-      const c = cancel.getBoundingClientRect(), a = add.getBoundingClientRect();
-      return { open: true, url: location.pathname, dialog: r(d), cancel: r(cancel), add: r(add),
-        cancelVisible: c.top >= 0 && c.bottom <= innerHeight, addVisible: a.top >= 0 && a.bottom <= innerHeight, vh: innerHeight };
+      const c = close.getBoundingClientRect(), a = add.getBoundingClientRect();
+      return { open: true, url: location.pathname, dialog: r(d), close: r(close), add: r(add),
+        closeVisible: c.top >= 0 && c.bottom <= innerHeight, addVisible: a.top >= 0 && a.bottom <= innerHeight, vh: innerHeight };
     });
     // 1. From Month
     await plus.click();
     await page.waitForTimeout(900);
     const fromHome = await measure();
     await page.screenshot({ path: path.join(outDir, `form_${name}.png`) });
-    // 2. Cancel closes it
-    if (fromHome.open) await page.getByRole("button", { name: "Cancel" }).click();
+    // 2. Close closes it
+    if (fromHome.open) await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForTimeout(300);
-    const afterCancel = await measure();
+    const afterClosing = await measure();
     // 3. "+" again on the same page
     await plus.click();
     await page.waitForTimeout(600);
@@ -288,13 +288,12 @@ const FORM_DEVICES = [["se-land", 667, 375, true], ["se-port", 375, 667, true], 
       await page.waitForTimeout(500);
       return (await page.evaluate(() => Math.round(scrollY))) - before;
     };
-    const title = await page.locator("#txn-form-title").boundingBox();
-    const field = await page.locator("#txn-date").boundingBox();
-    const behindForm = [await scrollFrom(title.x + 40, title.y + 10, 200), await scrollFrom(field.x - 8, field.y + 60, 200), await scrollFrom(field.x - 8, field.y + 60, 200)];
-    await page.getByRole("button", { name: "Cancel" }).click();
+    const amount = await page.locator("#txn-amount").boundingBox();
+    const behindForm = [await scrollFrom(amount.x + 40, amount.y + 60, 200), await scrollFrom(vw * 0.75, vh - 120, 200), await scrollFrom(vw * 0.75, vh - 120, 200)];
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForTimeout(300);
     const afterClose = await scrollFrom(vw / 2, vh * 0.12, 80);
-    console.log(name, `${vw}x${vh}`, JSON.stringify({ fromHome, closedAfterCancel: !afterCancel.open, reopenedOnSamePage: onSamePage.open, pageStaysBehindForm: behindForm.every((d) => d === 0), pageScrollsAfterClose: afterClose > 0, scrolled: [...behindForm, afterClose], errors }));
+    console.log(name, `${vw}x${vh}`, JSON.stringify({ fromHome, closedAfterClose: !afterClosing.open, reopenedOnSamePage: onSamePage.open, pageStaysBehindForm: behindForm.every((d) => d === 0), pageScrollsAfterClose: afterClose > 0, scrolled: [...behindForm, afterClose], errors }));
     await context.close();
   }
   await browser.close();

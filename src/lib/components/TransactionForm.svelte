@@ -3,9 +3,15 @@
   import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
+  import { displayFontReady, fitStyle } from "$lib/utils/elasticType";
   import { toast } from "$lib/stores/toast";
   import { localDateString } from "$lib/utils/localDate";
   import type { Category } from "$lib/types";
+
+  // One transaction on a cobalt screen. It grows out of what was tapped and
+  // shrinks back into it, or into the date a new transaction belongs to.
+
+  type Place = DOMRect | null;
 
   export let isOpen = false;
   export let categories: Category[] = [];
@@ -17,18 +23,34 @@
     amount: number;
     description?: string;
   } | null = null;
+  /** Date a new transaction starts with, YYYY-MM-DD */
+  export let date = localDateString();
+  /** Times each category was used, by id: the most used come first */
+  export let usage: Record<string, number> = {};
+  /** What was tapped to open the screen. Without it, the add button. */
+  export let origin: Element | null = null;
+  /** Brings a day into view and gives the place of its date */
+  export let placeOf: (date: string) => Promise<Place> = async () => null;
 
   const dispatch = createEventDispatcher();
 
-  let form = {
-    txn_date: localDateString(),
+  const TYPES = [
+    ["expense", "Expense"],
+    ["income", "Income"],
+  ];
+  const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0"];
+  // The server takes at most 999.999.999
+  const MAX_DIGITS = 9;
+
+  const emptyForm = () => ({
+    txn_date: date,
     category_id: "",
     type: "expense",
     amount: "",
     description: "",
-  };
+  });
+  let form = emptyForm();
 
-  let loading = false;
   let user: { id: string } | null = null;
   let isOffline = false;
 
@@ -54,6 +76,7 @@
     }
 
     void initializeForm();
+    void displayFontReady().then(() => (fontReady = true));
 
     return () => {
       disposed = true;
@@ -62,37 +85,286 @@
     };
   });
 
-  // Archived categories stay hidden, except the one the edited transaction uses
-  $: filteredCategories = categories.filter(
-    (cat) =>
-      cat.type === form.type && (!cat.archived || cat.id === form.category_id),
-  );
+  /* ---- filled in when it opens, so nothing changes while it closes ---- */
 
-  // Watch for transaction changes (editing mode)
-  $: if (transaction && transaction !== null) {
-    form = {
-      txn_date: transaction.txn_date,
-      category_id: transaction.category_id || "",
-      type: transaction.type,
-      amount: transaction.amount.toString(),
-      description: transaction.description || "",
+  let wasOpen = false;
+  let order: Record<string, number> = {};
+  // With a mouse there is a keyboard, so the keypad stays away
+  let withPad = true;
+  $: if (isOpen !== wasOpen) {
+    wasOpen = isOpen;
+    if (isOpen) begin();
+  }
+
+  function begin() {
+    order = usage;
+    withPad = !matchMedia("(pointer: fine)").matches;
+    form = transaction
+      ? {
+          txn_date: transaction.txn_date,
+          category_id: transaction.category_id || "",
+          type: transaction.type,
+          amount: String(Math.round(transaction.amount)),
+          description: transaction.description || "",
+        }
+      : emptyForm();
+  }
+
+  // Archived categories stay hidden, except the one the edited transaction uses
+  $: choices = categories
+    .filter(
+      (cat) =>
+        cat.type === form.type &&
+        (!cat.archived || cat.id === form.category_id),
+    )
+    .sort((a, b) => (order[b.id] ?? 0) - (order[a.id] ?? 0));
+
+  /* ---- amount ---- */
+
+  let fontReady = false;
+  let width = 0;
+  let height = 0;
+  let digits: HTMLElement;
+
+  $: shown = Number(form.amount || 0).toLocaleString("id-ID");
+  $: digitStyle =
+    fontReady && width && height
+      ? fitStyle(shown, 850, width, height - 4, 2.2)
+      : "visibility:hidden";
+
+  function setAmount(next: string) {
+    const amount = next.replace(/^0+/, "");
+    if (amount.length > MAX_DIGITS || amount === form.amount) return;
+    const grew = amount.length > form.amount.length;
+    form.amount = amount;
+    if (calm()) return;
+    digits?.animate(
+      { transform: [`scaleY(${grew ? 0.88 : 1.08})`, "scaleY(1)"] },
+      { duration: 220, easing: "cubic-bezier(0.34, 1.8, 0.64, 1)" },
+    );
+  }
+
+  const press = (key: string) => setAmount(form.amount + key);
+  const erase = () => setAmount(form.amount.slice(0, -1));
+
+  function typeAmount(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    // A pasted "27.500,00" is 27500
+    setAmount(input.value.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, ""));
+    input.value = form.amount;
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!isOpen || closing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      void cancel();
+    } else if (event.key === "Tab") keepFocus(event);
+    // Digits count wherever the focus is, except in a field
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof Element && target.matches("input:not([type=radio])"))
+      return;
+    if (/^\d$/.test(event.key)) press(event.key);
+    else if (event.key === "Backspace") erase();
+  }
+
+  /* ---- type, category, date ---- */
+
+  function changeType() {
+    const current = categories.find((cat) => cat.id === form.category_id);
+    if (current?.type !== form.type) form.category_id = "";
+  }
+
+  function showWord(word: Element | null | undefined, smooth = !calm()) {
+    word?.scrollIntoView({
+      inline: "center",
+      block: "nearest",
+      behavior: smooth ? "smooth" : "auto",
+    });
+  }
+
+  function describeDate(key: string) {
+    const today = localDateString();
+    const day = new Date(`${key}T00:00:00`);
+    const name = day.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: key.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    });
+    if (key === today) return `Today, ${name}`;
+    return `${day.toLocaleDateString("en-GB", { weekday: "short" })}, ${name}`;
+  }
+
+  function moveDate(by: number) {
+    const [year, month, day] = form.txn_date.split("-").map(Number);
+    form.txn_date = localDateString(new Date(year, month - 1, day + by));
+  }
+
+  function pickDate(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.value) form.txn_date = input.value;
+    else input.value = form.txn_date;
+    // A tapped date keeps its focus mark otherwise
+    if (withPad) input.blur();
+  }
+
+  function showDatePicker(event: Event) {
+    try {
+      (event.currentTarget as HTMLInputElement).showPicker();
+    } catch {
+      // Not supported: the field itself still takes a date
+    }
+  }
+
+  /* ---- opening and closing ---- */
+
+  const EXPO = "cubic-bezier(0.87, 0, 0.13, 1)";
+  const WHOLE = "inset(0px 0px 0px 0px)";
+  let screen: HTMLElement;
+  let closing = false;
+  // Colors the place of the scrollbar on a PC, once the page is covered
+  let covered = false;
+  let focusedBefore: Element | null = null;
+
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function startPlace(): Place {
+    const add = document.querySelector('a[aria-label="Add transaction"]');
+    for (const element of [origin, add]) {
+      const box = element?.isConnected && element.getBoundingClientRect();
+      if (box && box.width > 0) return box;
+    }
+    return null;
+  }
+
+  function clipTo(place: DOMRect) {
+    const area = screen.getBoundingClientRect();
+    return `inset(${place.top - area.top}px ${area.right - place.right}px ${area.bottom - place.bottom}px ${place.left - area.left}px)`;
+  }
+
+  /** Android's back button closes the screen instead of leaving the page */
+  function watchBack() {
+    type Watcher = { onclose: () => void; destroy: () => void };
+    const { CloseWatcher } = window as unknown as {
+      CloseWatcher?: new () => Watcher;
     };
+    if (!CloseWatcher) return;
+    const watcher = new CloseWatcher();
+    watcher.onclose = () => void cancel();
+    return watcher;
+  }
+
+  function open(node: HTMLElement) {
+    screen = node;
+    focusedBefore = document.activeElement;
+    const watcher = watchBack();
+    // Focus on the amount would mark it on a phone, where the keypad types
+    const first = withPad
+      ? node
+      : (node.querySelector<HTMLElement>("#txn-amount") ?? node);
+    // The add button is a link: after its navigation SvelteKit moves the focus
+    // to the page, or to what is marked with this
+    first.autofocus = true;
+    first.focus({ preventScroll: true });
+    if (form.category_id)
+      showWord(
+        node.querySelector(".categories :checked")?.parentElement,
+        false,
+      );
+
+    const place = calm() ? null : startPlace();
+    if (place) {
+      node
+        .animate(
+          { clipPath: [clipTo(place), WHOLE] },
+          { duration: 450, easing: EXPO },
+        )
+        .finished.then(
+          () => (covered = !closing),
+          () => undefined,
+        );
+      node.firstElementChild?.animate(
+        { opacity: [0, 1] },
+        { duration: 200, delay: 220, fill: "backwards" },
+      );
+    } else covered = true;
+
+    return { destroy: () => watcher?.destroy() };
+  }
+
+  /** Tab stays on this screen */
+  function keepFocus(event: KeyboardEvent) {
+    const stops = [
+      ...screen.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        "input:not([type=radio]), input:checked, button",
+      ),
+    ].filter((stop) => !stop.disabled);
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    const at = document.activeElement;
+    if (event.shiftKey ? at === first || at === screen : at === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+
+  /** Shrinks into a place, then closes. Without one it closes at once. */
+  async function leave(find: () => Place | Promise<Place>, duration: number) {
+    if (closing) return;
+    closing = true;
+    covered = false;
+    const place = await find();
+    if (place && !calm()) {
+      screen.firstElementChild?.animate(
+        { opacity: [1, 0] },
+        { duration: 120, fill: "forwards" },
+      );
+      await screen
+        .animate(
+          { clipPath: [WHOLE, clipTo(place)] },
+          { duration, easing: EXPO, fill: "forwards" },
+        )
+        .finished.catch(() => undefined);
+    }
+    closing = false;
+    isOpen = false;
+    if (focusedBefore instanceof HTMLElement)
+      focusedBefore.focus({ preventScroll: true });
+    dispatch("close");
+  }
+
+  const cancel = () => leave(startPlace, 350);
+
+  /* ---- saving ---- */
+
+  $: saveLabel = !form.amount
+    ? "Enter an amount"
+    : isOffline
+      ? "Save on this device"
+      : transaction
+        ? "Save changes"
+        : "Save";
+
+  let note: HTMLInputElement;
+
+  /** The server wants a description, so an empty one takes the category's name */
+  function descriptionOrName() {
+    const written = form.description.trim();
+    if (written) return written;
+    const category = categories.find((cat) => cat.id === form.category_id);
+    if (category && category.name.length >= 3) return category.name;
+    return form.type === "income" ? "Income" : "Expense";
   }
 
   async function handleSubmit() {
-    if (!form.amount || parseFloat(form.amount) <= 0) {
-      toast.error("Please enter a valid amount");
+    if (!user || closing || !form.amount) return;
+
+    const description = descriptionOrName();
+    if (description.length < 3) {
+      note.setCustomValidity("Write at least 3 characters, or leave it empty.");
+      note.reportValidity();
       return;
     }
-
-    if (!form.description || form.description.trim().length < 3) {
-      toast.error("Please add a description (min 3 characters)");
-      return;
-    }
-
-    if (!user || loading) return;
-
-    loading = true;
 
     // Read before the first await: by the time a request fails, the parent has
     // already cleared the transaction prop on close
@@ -106,7 +378,8 @@
     try {
       const transactionData: Record<string, string | number | undefined> = {
         ...form,
-        amount: parseFloat(form.amount),
+        description,
+        amount: Number(form.amount),
         user_id: user.id,
       };
 
@@ -124,7 +397,12 @@
           : null,
       };
       dispatch("success", optimisticData);
-      closeModal();
+      // A new one lands on its date, an edited one goes back to its row
+      const day = form.txn_date;
+      void leave(
+        isEdit ? startPlace : async () => (await placeOf(day)) ?? startPlace(),
+        isEdit ? 350 : 550,
+      );
 
       if (isOffline) {
         // Queue for offline sync
@@ -222,155 +500,493 @@
       toast.error(
         `Failed to save: ${error instanceof Error ? error.message : "Unknown error"}`,
       );
-    } finally {
-      loading = false;
     }
-  }
-
-  function closeModal() {
-    isOpen = false;
-    form = {
-      txn_date: localDateString(),
-      category_id: "",
-      type: "expense",
-      amount: "",
-      description: "",
-    };
-    dispatch("close");
   }
 </script>
 
+<svelte:window on:keydown={handleKeydown} />
+
 {#if isOpen}
   <div
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-6"
+    use:open
+    class="screen"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="txn-form-title"
+    data-page={covered ? "blue" : undefined}
+    tabindex="-1"
   >
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="txn-form-title"
-      class="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-border bg-background sm:rounded-2xl"
-    >
-      <h2
-        id="txn-form-title"
-        class="flex flex-none items-baseline gap-3 px-5 pt-5 text-lg font-semibold tracking-tight sm:px-6 sm:pt-6"
-      >
+    <form class:with-pad={withPad} on:submit|preventDefault={handleSubmit}>
+      <h2 id="txn-form-title" class="sr-only">
         {transaction ? "Edit transaction" : "Add transaction"}
-        {#if isOffline}
-          <span class="text-xs font-normal text-warning"
-            >Offline, saved on this device first</span
-          >
-        {/if}
       </h2>
 
-      <form
-        on:submit|preventDefault={handleSubmit}
-        class="mt-5 flex min-h-0 flex-1 flex-col"
-      >
-        <!-- Only the fields scroll. The buttons sit below them, so Cancel and Add
-             stay on screen when the sheet is taller than the viewport (a phone in
-             landscape is about 375px high). -->
-        <div
-          class="grid min-h-0 flex-1 gap-4 overflow-y-auto px-5 pb-5 sm:px-6"
-        >
-          <div>
-            <label for="txn-date" class="mb-1.5 block text-xs text-ink-2"
-              >Date</label
+      <div class="top">
+        <div class="types" role="radiogroup" aria-label="Type">
+          {#each TYPES as [value, name] (value)}
+            <label class="word"
+              ><input
+                type="radio"
+                name="txn-type"
+                {value}
+                bind:group={form.type}
+                on:change={changeType}
+              />{name}</label
             >
+          {/each}
+        </div>
+        <button type="button" class="icon" aria-label="Close" on:click={cancel}
+          ><svg viewBox="0 0 24 24" aria-hidden="true"
+            ><path d="m4 4 16 16M20 4 4 20" /></svg
+          ></button
+        >
+      </div>
+
+      <div class="amount" bind:clientWidth={width} bind:clientHeight={height}>
+        <div bind:this={digits} class="digits" aria-hidden="true">
+          <span style={digitStyle}>{shown}</span>
+        </div>
+        <span class="sr-only" aria-live="polite">Rp {shown}</span>
+        <input
+          id="txn-amount"
+          type="text"
+          inputmode={withPad ? "none" : "numeric"}
+          autocomplete="off"
+          aria-label="Amount in rupiah"
+          value={form.amount}
+          on:input={typeAmount}
+        />
+      </div>
+
+      <div class="details">
+        <div class="categories" role="radiogroup" aria-label="Category">
+          {#each choices as category (category.id)}
+            <label class="word"
+              ><input
+                type="radio"
+                name="txn-category"
+                value={category.id}
+                bind:group={form.category_id}
+                on:change={(e) => showWord(e.currentTarget.parentElement)}
+              />{category.name}</label
+            >
+          {/each}
+          <label class="word"
+            ><input
+              type="radio"
+              name="txn-category"
+              value=""
+              bind:group={form.category_id}
+              on:change={(e) => showWord(e.currentTarget.parentElement)}
+            />No category</label
+          >
+        </div>
+
+        <input
+          bind:this={note}
+          bind:value={form.description}
+          id="txn-description"
+          type="text"
+          maxlength="500"
+          placeholder="What was it?"
+          aria-label="Description"
+          autocomplete="off"
+          enterkeyhint="done"
+          on:input={() => note.setCustomValidity("")}
+        />
+
+        <div class="when">
+          <div class="pick">
+            <span>{describeDate(form.txn_date)}</span>
             <input
               id="txn-date"
               type="date"
-              bind:value={form.txn_date}
-              required
-              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
+              value={form.txn_date}
+              min="2000-01-01"
+              aria-label="Date"
+              on:click={showDatePicker}
+              on:change={pickDate}
             />
           </div>
-
-          <div>
-            <label for="txn-type" class="mb-1.5 block text-xs text-ink-2"
-              >Type</label
-            >
-            <select
-              id="txn-type"
-              bind:value={form.type}
-              required
-              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
-            >
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="txn-category" class="mb-1.5 block text-xs text-ink-2"
-              >Category</label
-            >
-            <select
-              id="txn-category"
-              bind:value={form.category_id}
-              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
-            >
-              <option value="">No category</option>
-              {#each filteredCategories as category (category.id)}
-                <option value={category.id}>{category.name}</option>
-              {/each}
-            </select>
-          </div>
-
-          <div>
-            <label for="txn-amount" class="mb-1.5 block text-xs text-ink-2"
-              >Amount (IDR)</label
-            >
-            <input
-              id="txn-amount"
-              type="number"
-              bind:value={form.amount}
-              min="0"
-              step="1"
-              inputmode="numeric"
-              placeholder="0"
-              required
-              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground amt"
-            />
-          </div>
-
-          <div>
-            <label for="txn-description" class="mb-1.5 block text-xs text-ink-2"
-              >Description</label
-            >
-            <input
-              id="txn-description"
-              type="text"
-              bind:value={form.description}
-              placeholder="For example, bus ticket Jakarta to Bandung"
-              required
-              minlength="3"
-              class="w-full h-11 rounded-lg border border-rule-strong bg-background px-3 text-[15px] text-foreground"
-            />
-            <p class="mt-1.5 text-xs text-ink-3">
-              A specific description gives the AI insights more to work with.
-            </p>
-          </div>
-        </div>
-
-        <div
-          class="flex flex-none gap-2 border-t border-border px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))] sm:justify-end sm:px-6 sm:pb-6"
-        >
           <button
             type="button"
-            on:click={closeModal}
-            class="min-h-11 flex-1 rounded-lg border border-rule-strong px-5 text-sm hover:bg-accent sm:flex-none"
+            class="icon"
+            aria-label="Day before"
+            on:click={() => moveDate(-1)}
+            ><svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="m15 5-7 7 7 7" /></svg
+            ></button
           >
-            Cancel
-          </button>
           <button
-            type="submit"
-            disabled={loading}
-            class="min-h-11 flex-1 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-50 active:scale-[0.98] sm:flex-none"
+            type="button"
+            class="icon"
+            aria-label="Day after"
+            on:click={() => moveDate(1)}
+            ><svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="m9 5 7 7-7 7" /></svg
+            ></button
           >
-            {loading ? "Saving" : transaction ? "Update" : "Add"}
-          </button>
         </div>
-      </form>
-    </div>
+      </div>
+
+      <div class="end">
+        {#if withPad}
+          <div class="pad">
+            {#each KEYS as key (key)}
+              <button type="button" on:click={() => press(key)}>{key}</button>
+            {/each}
+            <button
+              type="button"
+              aria-label="Delete last digit"
+              on:click={erase}
+              ><svg viewBox="0 0 34 26" aria-hidden="true"
+                ><path d="M11 3h20v20H11L3 13zM17 9l8 8M25 9l-8 8" /></svg
+              ></button
+            >
+          </div>
+        {/if}
+        <button type="submit" class="save" disabled={!form.amount}
+          >{saveLabel}</button
+        >
+      </div>
+    </form>
   </div>
 {/if}
+
+<style>
+  /* Above the tab bar, which comes earlier in the page, and under the toasts */
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    outline: none;
+    background: var(--color-primary);
+    color: #fff;
+  }
+
+  .screen :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+  }
+
+  form {
+    --g: 16px;
+    display: grid;
+    height: 100%;
+    grid-template:
+      "top" 56px
+      "amount" clamp(72px, 20dvh, 240px)
+      "details" auto
+      "end" minmax(244px, 1fr) / minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .top {
+    display: flex;
+    grid-area: top;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 0 var(--g);
+  }
+
+  .types,
+  .categories {
+    display: flex;
+    gap: 20px;
+  }
+
+  /* Chosen words are set wide and heavy, the others narrow */
+  .word {
+    position: relative;
+    display: flex;
+    height: 44px;
+    flex: none;
+    align-items: center;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-variation-settings:
+      "wdth" 75,
+      "wght" 450;
+    white-space: nowrap;
+    text-rendering: geometricPrecision;
+    transition: font-variation-settings 0.25s cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+
+  .word:has(:checked) {
+    font-variation-settings:
+      "wdth" 125,
+      "wght" 850;
+  }
+
+  .word:has(:focus-visible) {
+    outline: 2px solid #fff;
+  }
+
+  .word input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .icon {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    place-items: center;
+  }
+
+  svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+  }
+
+  .amount {
+    position: relative;
+    grid-area: amount;
+    margin: 0 var(--g);
+  }
+
+  .digits {
+    position: absolute;
+    inset: 0;
+    /* The last figure can stand a pixel past the box */
+    clip-path: inset(0 -8px);
+    transform-origin: 50% 100%;
+  }
+
+  .digits span {
+    position: absolute;
+    /* Round figures stand 1% past the flat ones, above and below */
+    top: 2px;
+    left: 0;
+    font-family: var(--font-display);
+    font-kerning: none;
+    line-height: 1;
+    white-space: pre;
+    transform-origin: 0 0;
+  }
+
+  /* The real field lies over the figure: it takes typing, pasting and focus */
+  .amount input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    cursor: text;
+    opacity: 0;
+  }
+
+  .amount:has(:focus-visible)::after {
+    position: absolute;
+    inset: auto 0 -8px;
+    height: 2px;
+    background: #fff;
+    content: "";
+  }
+
+  .details {
+    grid-area: details;
+  }
+
+  .categories {
+    margin-top: 10px;
+    padding: 0 var(--g);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #txn-description {
+    display: block;
+    width: calc(100% - 2 * var(--g));
+    height: 48px;
+    margin: 0 var(--g);
+    border-bottom: 1px solid #fff;
+    border-radius: 0;
+    background: transparent;
+    color: #fff;
+  }
+
+  #txn-description:focus-visible {
+    outline: none;
+    box-shadow: 0 1px 0 #fff;
+  }
+
+  #txn-description::placeholder {
+    color: color-mix(in srgb, #fff 80%, var(--color-primary));
+    opacity: 1;
+  }
+
+  .when {
+    display: flex;
+    height: 48px;
+    align-items: center;
+    padding: 0 4px 0 var(--g);
+  }
+
+  /* The native date field, laid over the date so a tap opens its picker */
+  .pick {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    height: 44px;
+    flex: 1;
+    align-items: center;
+  }
+
+  .pick span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pick input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .pick:has(:focus-visible) {
+    outline: 2px solid #fff;
+  }
+
+  .end {
+    display: flex;
+    grid-area: end;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  .pad {
+    display: grid;
+    min-height: 176px;
+    flex: 1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pad button {
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-size: clamp(28px, 5dvh, 42px) !important;
+    font-variation-settings:
+      "wdth" 110,
+      "wght" 600;
+    line-height: 1;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+  }
+
+  .pad button:active {
+    background: #fff;
+    color: var(--color-primary);
+  }
+
+  .pad svg {
+    width: 34px;
+    height: 26px;
+    stroke-width: 3;
+  }
+
+  .save {
+    position: sticky;
+    bottom: 0;
+    height: calc(68px + env(safe-area-inset-bottom, 0px));
+    flex: none;
+    padding: 0 16px env(safe-area-inset-bottom, 0px);
+    background: #000;
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 22px !important;
+    font-variation-settings:
+      "wdth" 125,
+      "wght" 850;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .save:disabled {
+    color: var(--color-ink-2);
+    font-variation-settings:
+      "wdth" 80,
+      "wght" 450;
+  }
+
+  /* Galaxy Fold cover (280px) */
+  @media (width <= 20rem) {
+    .save {
+      font-size: 20px !important;
+      font-variation-settings:
+        "wdth" 90,
+        "wght" 850;
+    }
+  }
+
+  /* Wider than high: the keypad stands beside the fields */
+  @media (orientation: landscape) {
+    .with-pad {
+      grid-template:
+        "top end" 56px
+        "amount end" minmax(72px, 320px)
+        "details end" auto
+        ". end" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  @media (width >= 40rem) {
+    form {
+      --g: 24px;
+    }
+  }
+
+  form:not(.with-pad) {
+    grid-template-rows: 56px clamp(72px, 20dvh, 240px) auto minmax(68px, 1fr);
+  }
+
+  form:not(.with-pad) .categories {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  /* PC: the amount on the left, everything else beside it */
+  @media (width >= 60rem) {
+    form:not(.with-pad) {
+      --g: 0px;
+      column-gap: 64px;
+      grid-template:
+        "top top" 96px
+        "amount details" auto
+        "amount end" minmax(0, 1fr) / minmax(0, 7fr) minmax(0, 5fr);
+      padding-inline: max(48px, calc(50vw - 600px));
+    }
+
+    form:not(.with-pad) .top {
+      padding-right: 0;
+    }
+
+    form:not(.with-pad) .amount {
+      height: min(46dvh, 420px);
+    }
+
+    form:not(.with-pad) .categories {
+      margin-top: 0;
+    }
+
+    form:not(.with-pad) .end {
+      justify-content: flex-start;
+      padding-top: 28px;
+    }
+  }
+</style>
