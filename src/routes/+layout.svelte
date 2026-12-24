@@ -5,7 +5,6 @@
   import { supabase, getSignedInUser, signOut } from "$lib/services/supabase";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { set } from "idb-keyval";
   import {
     getSyncStatus,
     syncPendingTransactions,
@@ -137,7 +136,6 @@
       unreachable = result.unreachable;
 
       if (synced > 0) {
-        await set("lastSync", Date.now());
         await clearTransactionCache();
         toast.success(
           synced === 1

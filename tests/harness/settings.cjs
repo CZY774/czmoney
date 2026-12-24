@@ -291,6 +291,14 @@ async function waiting(browser) {
   await t.page.getByText("Every transaction is sent.").waitFor();
   await sleep(300);
   const said = await t.page.getByText("Every transaction is sent.").innerText();
+  // The run that starts by itself when the connection is back
+  await t.page.evaluate((item) => new Promise((done) => { const q = indexedDB.open("keyval-store"); q.onsuccess = () => { const x = q.result.transaction("keyval", "readwrite"), s = x.objectStore("keyval"); s.delete("lastSync"); s.put(item, item.id); x.oncomplete = done; }; }), { ...queue[0], retryCount: 0, lastFailure: undefined, lastError: undefined });
+  // The page still says that everything is sent, so first let it see the new item
+  await t.page.evaluate(() => window.dispatchEvent(new CustomEvent("syncStatusChanged")));
+  await t.page.getByRole("heading", { name: "1 not sent yet" }).waitFor();
+  await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const alone = await t.page.getByText(/Every transaction is sent. The last one that had to wait went out on/).waitFor({ timeout: 6000 }).then(() => true, () => false);
+  check("and after a run that starts by itself", alone && (await kept()).length === 0);
   check("after Retry and Sync now the page says when the last one went out", said.includes("went out on " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" })), said);
   await t.context.close();
 }
