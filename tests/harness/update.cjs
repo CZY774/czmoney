@@ -226,11 +226,11 @@ async function offline(browser) {
   check("offline: a transaction is saved on this device", await p.shows("Saved on this device"));
 
   await p.open("/budgets");
-  check("offline: Budgets says so instead of No budgets yet", (await p.shows("Couldn't load your budgets")) && (await p.page.getByText("No budgets yet").count()) === 0, p.path());
+  check("offline: Budgets says so instead of No category has a limit", (await p.shows("Couldn't load your budgets")) && (await p.page.getByText("No category has a limit yet").count()) === 0, p.path());
   await p.offline(false);
   const back = Date.now();
   // supabase-js may be waiting up to 13 seconds for its next try
-  const budgets = await p.page.locator("main p", { hasText: "Food & Drink" }).first().waitFor({ timeout: 45000 }).then(() => true, () => false);
+  const budgets = await p.page.locator("button.budget", { hasText: "FOOD & DRINK" }).first().waitFor({ timeout: 45000 }).then(() => true, () => false);
   check("back online: Budgets loads by itself", budgets && (await p.page.getByText("Couldn't load your budgets").count()) === 0 && p.page.documents === 1, "after " + (Date.now() - back) + " ms");
   while (!p.net.posts && Date.now() - back < 45000) await sleep(200);
   await sleep(1000);
@@ -255,7 +255,7 @@ async function pagesKept(browser) {
     for (const text of texts) shown.push(await p.shows(text));
     check("offline, opened before: " + path + " shows what this device kept", shown.every(Boolean) && (await p.page.getByText("Couldn't load").count()) === 0, JSON.stringify(shown));
   };
-  await whole("/budgets", "Current budgets");
+  await whole("/budgets", "in all budgets", "No limit yet");
   await whole("/reports", "Savings target", "Transport is steady", "Pengeluaran bulan ini", "Category trends");
   await whole("/settings", "Invested assets");
   check("offline, opened before: Settings has the name in its form", (await p.page.locator("#full-name").inputValue()).startsWith("Pengguna Uji"));
@@ -265,7 +265,7 @@ async function pagesKept(browser) {
   let answered = 0;
   await p.context.route((url) => url.pathname === "/rest/v1/budgets", async (r) => { await sleep(3000); await r.fallback().catch(() => {}); answered++; });
   await p.open("/budgets");
-  await p.shows("Current budgets");
+  await p.shows("in all budgets");
   await p.page.locator('a[aria-label="Settings"]').first().click();
   const before = await p.kept();
   await p.page.getByRole("button", { name: "Log out", exact: true }).click();

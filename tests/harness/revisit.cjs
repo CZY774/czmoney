@@ -26,7 +26,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   // 3. Revisit each page; read state 300ms after the click
   const checks = {
     Month: { content: 'text=Gaji bulanan >> visible=true' },
-    Budgets: { content: 'button:visible >> text=Delete' },
+    Budgets: { content: 'button.budget:visible' },
     Reports: { content: '.apexcharts-canvas:visible' },
     Settings: { content: 'h2:visible >> text=Invested assets' },
   };
