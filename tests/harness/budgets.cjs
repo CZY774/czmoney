@@ -265,6 +265,13 @@ async function beside(browser) {
   check("Escape closes it and the focus is on its name", (await t.page.locator("#h-open").count()) === 0 && (await t.page.locator("#h-unlimited").count()) === 1 && (await t.page.evaluate(() => document.activeElement.classList.contains("budget"))));
   check("the page itself does not scroll", (await t.page.evaluate(() => document.documentElement.scrollHeight - innerHeight)) <= 0);
   await t.context.close();
+  // Twelve in one column would be 20 pixels high and 640 wide
+  const names = ["Kos", "Langganan", "Makan di luar", "Bensin", "Pulsa", "Arisan", "Zakat", "Olahraga", "Hewan peliharaan", "Buku", "Kado", "Laundry"];
+  const extra = names.map((name, i) => ({ id: "m" + i, user_id: UID, name, type: "expense" }));
+  const u = await open(browser, { width: 1440, height: 900, extra, stored: extra.map((c, i) => ({ ...budgets[0], id: "m" + i, category_id: c.id, monthly_limit: 300000, categories: { name: c.name } })) });
+  const at = await u.page.evaluate(() => { const r = (e) => e.getBoundingClientRect(), li = [...document.querySelectorAll(".budgets li")].map(r), word = document.querySelector(".word"), b = [...document.querySelectorAll(".word")].map((w) => [r(w).width, r(w.querySelector("b")).width]); return { columns: new Set(li.map((x) => Math.round(x.left))).size, high: Math.round(r(word).height), loose: b.filter(([x, y]) => Math.abs(x - y) > x * 0.1).length, day: Math.round(r(document.querySelector(".day")).right - r(word.querySelector("i")).right), down: document.documentElement.scrollHeight - innerHeight }; });
+  check("with many budgets the names stand in two columns, not flat", at.columns === 2 && at.high >= 36 && !at.loose && Math.abs(at.day) <= 3 && at.down <= 0, JSON.stringify(at));
+  await u.context.close();
 }
 
 // Drawn once in full, then every size

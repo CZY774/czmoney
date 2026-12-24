@@ -70,6 +70,13 @@
   let heading: HTMLElement;
   let width = 0;
   let height = 0;
+  let room = 0;
+
+  // From 1024px the names share the height. Two columns before they get flat.
+  const LOWEST = 76;
+  const GAP = 32;
+  $: two = wide && room > 0 && room / list.length < LOWEST;
+  $: column = two ? (width - GAP) / 2 : width;
   let fontReady = false;
 
   $: expenses = rows.filter((row) => row.type === "expense");
@@ -148,10 +155,10 @@
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 
   $: words =
-    fontReady && width && height
+    fontReady && column > 0 && height
       ? setWords(
           list.map((b) => b.name),
-          width,
+          column,
           height,
         )
       : {};
@@ -528,12 +535,21 @@
     <div
       class="budgets"
       class:dragging
+      class:two
       style:--today="{(today / lastDay) * 100}%"
+      style:--lowest="{LOWEST}px"
+      style:--gap="{GAP}px"
     >
-      <p class="day" class:early={today * 2 < lastDay}>
-        Day {today} of {lastDay}
-      </p>
-      <ul bind:clientWidth={width} on:pointerleave={() => pointAt("")}>
+      <div class="above">
+        <p class="day" class:early={today * 2 < lastDay}>
+          Day {today} of {lastDay}
+        </p>
+      </div>
+      <ul
+        bind:clientWidth={width}
+        bind:clientHeight={room}
+        on:pointerleave={() => pointAt("")}
+      >
         {#each list as b (b.id)}
           <li class:dim={seen && seen.id !== b.id}>
             <button
@@ -898,10 +914,20 @@
       display: grid;
       min-height: 0;
       flex: 1;
-      grid-auto-rows: minmax(60px, 240px);
+      grid-auto-rows: minmax(var(--lowest), 240px);
       overflow: hidden auto;
       scrollbar-color: var(--color-rule-strong) transparent;
       scrollbar-width: thin;
+    }
+
+    .two ul {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--gap);
+    }
+
+    /* The line for today of the first column */
+    .two .above {
+      width: calc((100% - var(--gap)) / 2);
     }
 
     .budgets li {
