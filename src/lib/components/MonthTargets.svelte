@@ -54,6 +54,12 @@
       ? Math.max(0, (balance.expense / profile.monthly_income) * 100)
       : 0;
   $: spendingAhead = spentPct > pacePct;
+  // Without any of its lines there is no section
+  $: filled =
+    profile.monthly_income > 0 ||
+    (profile.savings_target > 0 && balance && balance.income > 0) ||
+    ytd ||
+    fourPercent;
   $: fourPercentPct =
     fourPercent?.snapshot && fourPercent.target > 0
       ? (fourPercent.snapshot.amount / fourPercent.target) * 100
@@ -112,7 +118,7 @@
   }
 </script>
 
-{#if balance}
+{#if balance && filled}
   <section class="pt-10" aria-labelledby="h-targets">
     <h2 id="h-targets" class="flex min-h-11 items-center text-xl font-semibold">
       Targets

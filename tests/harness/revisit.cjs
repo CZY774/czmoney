@@ -86,8 +86,8 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   })));
 
   // 6. The first visit after signing in. Month has read the other pages ahead, and each opens
-  // filled, with one height. "early" opens Reports before that is done: its parts still
-  // appear together, never the list without the letters above it.
+  // filled, with one height. "early" opens Reports before that is done, with every answer at
+  // another time: what is under the AI summary comes in one go, and nothing on screen moves.
   const phone = async (ahead) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     await mock(c);
@@ -96,7 +96,7 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
       const url = new URL(route.request().url());
       const other = url.pathname.startsWith("/api/") || url.searchParams.get("select")?.includes("monthly_limit") || url.pathname.endsWith("investment_snapshots");
       if (other && !url.pathname.endsWith("/version")) net.asked.push(url.pathname.split("/").pop());
-      await new Promise((r) => setTimeout(r, other ? ahead ?? net.ms : net.ms));
+      await new Promise((r) => setTimeout(r, other ? (ahead?.[url.pathname.split("/").pop()] ?? ahead?.rest ?? net.ms) : net.ms));
       return route.fallback();
     };
     await c.route(SUPA + "/**", late);
@@ -107,13 +107,19 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
     await p.locator(".calendar.ready").waitFor();
     const visit = async (path, word, ms) => {
       await p.evaluate(([path, word]) => {
-        const seen = (window.__visit = { waited: false, apart: 0, heights: [] });
+        const seen = (window.__visit = { waited: false, apart: 0, empty: 0, moved: [], heights: [] });
+        const tops = {};
         const main = document.querySelector("main");
         const look = () => {
           if (window.__visit !== seen) return;
           if (location.pathname === path && !main.querySelector(".calendar")) {
             seen.waited ||= /^Loading$/m.test(main.innerText);
             if (main.querySelector(".category") && !main.querySelector(".letters")) seen.apart++;
+            if (main.querySelector("#h-targets") && !main.querySelector("dt")) seen.empty++;
+            for (const h of main.querySelectorAll("h2[id]")) {
+              const top = Math.round(h.getBoundingClientRect().top + scrollY);
+              if (Math.abs(top - (tops[h.id] ??= top)) > 2) { seen.moved.push(h.id + " " + (top - tops[h.id])); tops[h.id] = top; }
+            }
             if (main.textContent.toLowerCase().includes(word) && Math.abs(main.scrollHeight - (seen.heights.at(-1) ?? 0)) > 2) seen.heights.push(main.scrollHeight);
           }
           requestAnimationFrame(look);
@@ -144,12 +150,15 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   results.push(once);
   console.log("Month reads the other pages once:", prepared, "requests, then", first.net.asked.length, first.net.asked.join(), "|", once ? "OK" : "FAIL");
   await first.c.close();
-  const early = await phone(1500);
-  const seen = await early.visit("/reports", "ai summary", 2500);
-  const together = seen.apart === 0 && seen.heights.length > 0;
-  results.push(together);
-  console.log("early visit  /reports  at 390 | list without letters:", seen.apart, "| heights:", JSON.stringify(seen.heights), "|", together ? "OK" : "FAIL");
-  await early.c.close();
+  for (const [label, times] of [["insights last", { rest: 800, "ai-summary": 1400, insights: 2200 }], ["insights first", { rest: 2200, "ai-summary": 1400, insights: 800 }]]) {
+    const early = await phone(times);
+    const seen = await early.visit("/reports", "ai summary", 4000);
+    const whole = await early.p.evaluate(() => document.querySelectorAll("#h-targets, #h-insights").length === 2);
+    const calm = whole && !seen.apart && !seen.empty && seen.moved.length === 0 && seen.heights.length <= 2;
+    results.push(calm);
+    console.log("early visit  /reports  at 390 |", label, "| list without letters:", seen.apart, "| Targets without lines:", seen.empty, "| moved:", JSON.stringify(seen.moved), "| heights:", JSON.stringify(seen.heights), "|", calm ? "OK" : "FAIL");
+    await early.c.close();
+  }
   await browser.close();
   console.log("ALL OK:", results.every(Boolean) && value === "Typed by test");
 })();`);

@@ -18,6 +18,7 @@
   import {
     fetchSummary,
     fetchYear,
+    preparePages,
     type Summary,
     type Year,
   } from "$lib/services/pageData";
@@ -27,7 +28,11 @@
     listPendingTransactions,
     type PendingItem,
   } from "$lib/services/sync";
-  import { readPageCache, writePageCache } from "$lib/stores/pageCache";
+  import {
+    peekPageCache,
+    readPageCache,
+    writePageCache,
+  } from "$lib/stores/pageCache";
   import { toast } from "$lib/stores/toast";
   import { localMonthString } from "$lib/utils/localDate";
   import { debounce } from "$lib/utils/perf";
@@ -40,6 +45,8 @@
   let loading = true;
   let month = current;
   let dragging = false;
+  /** Targets and Insights can both show what they have, so neither moves the other */
+  let restRead = false;
   /** The category the figure and the letters are about, "" for all of them */
   let category = "";
   let top: HTMLElement;
@@ -487,14 +494,20 @@
 
       // What this device kept of every section, so they all show at once. The
       // targets and insights read theirs from memory when they appear.
-      await Promise.all([
-        readPageCache<Summary | null>(signedIn.id, `reports-ai:${month}`).then(
-          (stored) => (summary = stored),
-        ),
-        readPageCache(signedIn.id, `insights:${current}`),
-        readPageCache(signedIn.id, "targets"),
+      const rest = [`insights:${current}`, "targets"];
+      const [stored, ...kept] = await Promise.all([
+        readPageCache<Summary | null>(signedIn.id, `reports-ai:${month}`),
+        ...rest.map((name) => readPageCache(signedIn.id, name)),
       ]);
       if (disposed) return;
+      summary = stored;
+      restRead = !kept.includes(undefined);
+      if (!restRead)
+        void preparePages(signedIn.id, rest).then(() => {
+          restRead = true;
+          if (summary === undefined && month === current)
+            summary = peekPageCache(signedIn.id, `reports-ai:${current}`);
+        });
       user = signedIn;
       reload();
 
@@ -656,8 +669,8 @@
         </div>
       </section>
 
-      <!-- About today, so for this month only. Insights come last: they arrive last. -->
-      {#if month === current}
+      <!-- About today, so for this month only. They wait for the summary above them. -->
+      {#if month === current && restRead && summary !== undefined}
         <MonthTargets userId={user.id} />
         <SmartInsights userId={user.id} />
       {/if}

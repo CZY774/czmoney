@@ -226,8 +226,15 @@ export async function fetchSnapshots(
 
 /* ---- ahead of the first visit ---- */
 
-/** Reads what this device does not have yet of the other pages, for their first visit */
-export async function preparePages(userId: string) {
+/** What is being read ahead now, by user and name */
+const ahead: Record<string, Promise<void>> = {};
+
+/**
+ * Reads what this device does not have yet of the other pages, for their first
+ * visit. `only` limits it to these names. A read that is already on its way is
+ * waited for, not repeated.
+ */
+export async function preparePages(userId: string, only?: string[]) {
   if (!navigator.onLine) return;
   const month = localMonthString();
   const pages: Record<string, () => Promise<unknown>> = {
@@ -247,14 +254,17 @@ export async function preparePages(userId: string) {
       return profile && snapshots && { profile, snapshots };
     },
   };
+  const prepare = async (name: string) => {
+    if ((await readPageCache(userId, name)) !== undefined) return;
+    const data = await pages[name]();
+    // The page may have been opened, and changed, in the meantime
+    if (data === undefined || peekPageCache(userId, name) !== undefined) return;
+    writePageCache(userId, name, data);
+  };
   await Promise.all(
-    Object.entries(pages).map(async ([name, read]) => {
-      if ((await readPageCache(userId, name)) !== undefined) return;
-      const data = await read();
-      // The page may have been opened, and changed, in the meantime
-      if (data === undefined || peekPageCache(userId, name) !== undefined)
-        return;
-      writePageCache(userId, name, data);
+    (only ?? Object.keys(pages)).map((name) => {
+      const key = `${userId}:${name}`;
+      return (ahead[key] ??= prepare(name).finally(() => delete ahead[key]));
     }),
   );
 }
