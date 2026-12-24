@@ -2,12 +2,12 @@
   import { onMount, tick } from "svelte";
   import {
     displayFontReady,
-    fitStyle,
+    figureStyle,
     loadMotion,
     motion,
   } from "$lib/utils/elasticType";
 
-  // One figure set as wide as its box. When it changes, the digits roll.
+  // One figure set as wide as its box, from three digits on. When it changes, the digits roll.
   export let value: string;
   /** What a screen reader says instead of the bare digits */
   export let spoken: string;
@@ -43,7 +43,7 @@
     };
   });
 
-  const styleOf = (text: string) => fitStyle(text, 800, width, height - 4);
+  const styleOf = (text: string) => figureStyle(text, 800, width, height - 4);
 
   $: if (ready && width && height) resize();
   function resize() {

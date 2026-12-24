@@ -3,7 +3,7 @@
   import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { queueTransaction, clearTransactionCache } from "$lib/services/sync";
   import { generateIdempotencyKey } from "$lib/utils/idempotency";
-  import { displayFontReady, fitStyle } from "$lib/utils/elasticType";
+  import { displayFontReady, figureStyle } from "$lib/utils/elasticType";
   import { toast } from "$lib/stores/toast";
   import { localDateString } from "$lib/utils/localDate";
   import type { Category } from "$lib/types";
@@ -129,7 +129,7 @@
   $: shown = Number(form.amount || 0).toLocaleString("id-ID");
   $: digitStyle =
     fontReady && width && height
-      ? fitStyle(shown, 850, width, height - 4, 2.2)
+      ? figureStyle(shown, 850, width, height - 4)
       : "visibility:hidden";
 
   function setAmount(next: string) {

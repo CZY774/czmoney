@@ -96,6 +96,11 @@ async function main() {
     t.check("Save waits for an amount", (await t.save().isDisabled()) && (await t.save().innerText()) === "Enter an amount");
     await t.press("0", "000");
     t.check("zeros in front do not count", (await t.amount()) === "" && (await t.shown()) === "0");
+    const drawn = async () => Math.round(await t.screen.locator(".digits span").evaluate((el) => el.getBoundingClientRect().width));
+    const [box, short] = [(await t.page.locator("#txn-amount").boundingBox()).width, [await drawn()]];
+    for (const k of ["7", "5", "0"]) { await t.press(k); short.push(await drawn()); }
+    t.check("one digit takes a third of the width, three take all of it", short.every((w, i) => Math.abs(w - (box * [1, 1, 2, 3][i]) / 3) <= 14), short.join(", ") + " of " + box);
+    await t.press("Delete last digit", "Delete last digit", "Delete last digit");
     await t.press("2", "7", "000");
     t.check("keypad", (await t.amount()) === "27000" && (await t.shown()) === "27.000");
     await t.press("Delete last digit", "000");
@@ -218,6 +223,12 @@ async function main() {
 
   async function places() {
     const t = await newCase("places", { motion: true });
+    // A day without spending: its 0 stands upright
+    await t.page.getByRole("button", { name: new RegExp("^3 " + now.toLocaleDateString("en-GB", { month: "long" })) }).click();
+    await sleep(900);
+    const zero = await t.page.locator(".figure .line").last().evaluate((el) => ({ text: el.textContent, wide: el.getBoundingClientRect().width / el.parentElement.clientHeight }));
+    t.check("a 0 on Month is not drawn out", zero.text === "0" && zero.wide < 1, JSON.stringify(zero));
+
     // A chosen day is where a new transaction starts
     await t.page.getByRole("button", { name: new RegExp("^2 " + now.toLocaleDateString("en-GB", { month: "long" })) }).click();
     await sleep(700);

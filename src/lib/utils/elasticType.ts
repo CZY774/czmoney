@@ -151,6 +151,17 @@ export function fitStyle(
   return `font-size:${size}px;font-variation-settings:${shape.variation};transform:translate(${x.toFixed(2)}px,${topOffset(size).toFixed(2)}px) scaleX(${stretch.toFixed(4)})`;
 }
 
+/** A figure as wide as its box. One or two digits keep upright proportions: a 0 drawn out over the whole box looks squashed. */
+export function figureStyle(
+  text: string,
+  weight: number,
+  width: number,
+  height: number,
+) {
+  const short = Math.min(width / 3, height * 0.8) * text.length;
+  return fitStyle(text, weight, text.length < 3 ? short : width, height);
+}
+
 const FIELD_SIZE = 32;
 const FIELD_WEIGHT = 600;
 
