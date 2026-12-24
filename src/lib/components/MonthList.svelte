@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, tick } from "svelte";
+  import ConfirmDelete from "$lib/components/ConfirmDelete.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
   import type { MonthRow } from "$lib/services/monthData";
 
@@ -33,6 +34,29 @@
   // "" for all, "type:expense" or "category:Food"
   let only = "";
   let openKey = "";
+  // The open row asks whether it may go
+  let asking = false;
+
+  function toggle(key: string) {
+    openKey = openKey === key ? "" : key;
+    asking = false;
+  }
+
+  function remove(row: MonthRow) {
+    // A delete the server rejects brings the row back
+    asking = false;
+    dispatch("delete", row);
+  }
+
+  /** Back to Edit and Delete, with the focus where it was */
+  async function keep(from: EventTarget | null) {
+    const item = (from as Element | null)?.closest("li");
+    asking = false;
+    await tick();
+    item
+      ?.querySelector<HTMLElement>("[data-delete]")
+      ?.focus({ preventScroll: true });
+  }
 
   // A row just saved has an id but no joined name yet
   const categoryOf = (row: MonthRow, names: Map<string, string>) =>
@@ -157,7 +181,7 @@
             <button
               type="button"
               aria-expanded={open}
-              on:click={() => (openKey = open ? "" : key)}
+              on:click={() => toggle(key)}
               class="flex min-h-11 w-full items-baseline gap-4 py-2.5 text-left"
             >
               <span
@@ -176,7 +200,15 @@
                 >{row.type === "income" ? "+ " : ""}{digits(row.amount)}</span
               >
             </button>
-            {#if open}
+            {#if open && asking}
+              <div class="pb-2">
+                <ConfirmDelete
+                  what={row.description || "this transaction"}
+                  on:yes={() => remove(row)}
+                  on:no={() => keep(document.activeElement)}
+                />
+              </div>
+            {:else if open}
               <div class="flex items-center gap-6 pb-2 text-ink-2">
                 <span class="min-w-0 flex-1 truncate"
                   >{categoryOf(row, categoryNames)}</span
@@ -196,7 +228,8 @@
                   <button
                     type="button"
                     class="action"
-                    on:click={() => dispatch("delete", row)}>Delete</button
+                    data-delete
+                    on:click={() => (asking = true)}>Delete</button
                   >
                 {/if}
               </div>

@@ -42,7 +42,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - Offline viewing: every month opened on this device is kept in IndexedDB per account, and so is what Budgets, Reports and Settings last showed. The pages open with it at once and refresh it in the background. After signing in, Month reads what this device does not have yet of the other pages, once. Signing out deletes all of it, also without a connection. The add form keeps the category list from the last online visit to Month, also in IndexedDB.
 - Offline queue for transaction create and update operations. A save made online is queued too when it gets no usable answer: the request fails, runs past 15 seconds, gets a 502, 503 or 504, or the session cannot be refreshed within 5 seconds. Those saves retry after 15, 30 and 60 seconds, then every 120 seconds, and when the app comes back to the foreground. Until they reach the server, the transaction list shows them with "Not synced" and without Edit or Delete. Other errors are not retried on their own: in the form they remove the row and show the error, and in the queue they wait in Settings for Retry or Discard.
 - Toasts: one at a time, above the bottom bar and, from 1024px, at the bottom right. A toast stays for 1 second, or 8 seconds for errors and toasts with a button, and a tap dismisses it. Saving a transaction while online shows no toast; the new or edited row is highlighted instead.
-- Confirmation dialogs, onboarding modal, empty states, and setup checklist.
+- Deleting asks in the row itself; onboarding modal, empty states, and setup checklist.
 
 ## Limits
 

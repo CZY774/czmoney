@@ -138,10 +138,33 @@ async function main() {
     await search.fill("");
     await filter.selectOption("");
 
+    // Asking first: the second half of a double click, Keep and Escape delete nothing
+    const ask = t.page.getByRole("button", { name: "Delete", exact: true });
+    const sure = t.page.getByRole("button", { name: "Delete Sepatu" });
+    await t.page.getByRole("button", { name: /^Sepatu/ }).click();
+    const at = await ask.boundingBox();
+    await t.page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2);
+    await sleep(300);
+    t.check("a double click on Delete only asks", (await sure.isVisible()) && (await t.rows()) === transactions.length && !t.api.writes.length);
+    const box = await sure.evaluate((el) => { const a = el.getBoundingClientRect(), b = el.nextElementSibling.getBoundingClientRect(), r = el.closest("li").getBoundingClientRect(); return { gap: b.left - a.right, end: r.right - b.right, heights: [a.height, b.height] }; });
+    t.check("Delete and Keep fill the row", box.gap >= 16 && Math.abs(box.end) < 1.5 && Math.min(...box.heights) >= 44, JSON.stringify(box));
+    await sleep(200);
+    await t.page.getByRole("button", { name: "Keep Sepatu" }).click();
+    const back = () => t.page.evaluate(() => document.activeElement.textContent);
+    t.check("Keep goes back to Edit and Delete", (await ask.isVisible()) && (await back()) === "Delete", await back());
+    await t.page.keyboard.press("Enter");
+    await sleep(200);
+    const first = await t.page.evaluate(() => document.activeElement.getAttribute("aria-label"));
+    await t.page.keyboard.press("Escape");
+    await sleep(200);
+    t.check("from the keyboard Keep comes first and Escape keeps", first === "Keep Sepatu" && (await ask.isVisible()) && !t.api.writes.length, first);
+    await t.page.getByRole("button", { name: /^Sepatu/ }).click();
+
     const remove = async () => {
       await t.page.getByRole("button", { name: /^Sepatu/ }).click();
       await t.page.getByRole("button", { name: "Delete", exact: true }).click();
-      await t.page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+      await sleep(450); // sooner is the second half of a double click
+      await t.page.getByRole("button", { name: "Delete Sepatu" }).click();
       await sleep(900);
     };
     t.api.failDelete = true;

@@ -294,7 +294,8 @@ eval(src + `
     check("g2 timer retry while unreachable: item kept and counted as tried", q2.length === 1 && q2[0].lastFailure === "network" && q2[0].retryCount >= 1, JSON.stringify(q2.map((x) => ({ lastFailure: x.lastFailure, retryCount: x.retryCount }))));
     await page.getByRole("button", { name: /^Sepatu/ }).click();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await sleep(450); // sooner is the second half of a double click
+    await page.getByRole("button", { name: "Delete Sepatu" }).click();
     const failed = await shown(page, "Failed to delete transaction", 8000);
     await sleep(500);
     check("g2 delete while unreachable: error toast and the row is back", failed && (await rowCount(page, "Sepatu")) === 1);

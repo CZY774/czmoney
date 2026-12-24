@@ -11,7 +11,6 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
-  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import Landing from "$lib/components/Landing.svelte";
   import MonthCalendar from "$lib/components/MonthCalendar.svelte";
   import MonthList from "$lib/components/MonthList.svelte";
@@ -282,13 +281,8 @@
     openForm(from);
   }
 
-  let toDelete: MonthRow | null = null;
-  let confirmingDelete = false;
-
-  async function deleteTransaction() {
-    const row = toDelete;
-    if (!row || local.some((c) => c.id === row.id)) return;
-    toDelete = null;
+  async function deleteTransaction(row: MonthRow) {
+    if (local.some((c) => c.id === row.id)) return;
     const change: LocalChange = { id: row.id, action: "delete" };
     local = [...local, change];
 
@@ -666,10 +660,7 @@
           on:point={(e) => pointAt(e.detail)}
           on:add={(e) => openAddForm(e.detail.from)}
           on:edit={(e) => openEditForm(e.detail.row, e.detail.from)}
-          on:delete={(e) => {
-            toDelete = e.detail;
-            confirmingDelete = true;
-          }}
+          on:delete={(e) => deleteTransaction(e.detail)}
         />
       {/if}
     </div>
@@ -686,17 +677,6 @@
     on:success={handleFormSuccess}
     on:failed={handleFormFailed}
     on:close={handleFormClosed}
-  />
-
-  <ConfirmDialog
-    bind:open={confirmingDelete}
-    title="Delete Transaction"
-    message="Are you sure you want to delete this transaction? This action cannot be undone."
-    confirmText="Delete"
-    cancelText="Cancel"
-    danger={true}
-    on:confirm={deleteTransaction}
-    on:cancel={() => (toDelete = null)}
   />
 {/if}
 
