@@ -57,6 +57,9 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   await page.close();
 
   // 5. The app closed and opened again on each page
+  // The service worker keeps the fonts. Here they come from the disk, so a slow connection does not
+  // put the text in another font first, which breaks its lines elsewhere.
+  await context.route("**/fonts/*.woff2", (route) => route.fulfill({ path: __dirname + "/../../static/fonts/" + route.request().url().split("/").pop() }));
   const opened = { "/budgets": "Food & Drink", "/reports": "AI summary", "/settings": "3 September 2026" };
   const sizes = [[390, 844], [1440, 900]];
   await Promise.all(sizes.flatMap(([width, height]) => Object.entries(opened).map(async ([path, word]) => {
