@@ -370,20 +370,21 @@ async function logOutOffline(browser) {
   await p.close();
 }
 
-// The sidebar button on a wide screen. The answer that comes back later must not
-// bring the session back.
+// On a wide screen. The answer that comes back later must not bring the session back.
 async function logOutSilent(browser) {
   const p = await phone(browser, 4181, { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   await p.signIn();
+  await p.page.locator('nav a[href="/settings"]').click();
+  await p.page.getByRole("button", { name: "Log out", exact: true }).waitFor();
   await p.expire();
   p.net.cut = true;
   const started = Date.now();
-  await p.page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await p.page.getByRole("button", { name: "Log out", exact: true }).click();
   const login = await arrives(p, "/auth/login");
   const took = Date.now() - started;
   p.net.cut = false;
   await sleep(4000);
-  check("no answer from the server: Sign out within 8 seconds", login && took < 8000, "after " + took + " ms");
+  check("no answer from the server: Log out within 8 seconds", login && took < 8000, "after " + took + " ms");
   await p.isOut("no answer from the server: the session does not come back");
   await p.close();
 }

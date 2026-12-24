@@ -60,7 +60,7 @@ eval(src + `
       await page.locator('nav a[href="/settings"]').first().click();
       await page.waitForTimeout(800);
       const s = page.locator('nav a[href="/settings"]').first();
-      console.log(" sidebar Settings url=" + page.url().replace(BASE, "") + " aria-current=" + (await s.getAttribute("aria-current")) + " color=" + (await s.evaluate((el) => getComputedStyle(el).color)));
+      console.log(" Settings url=" + page.url().replace(BASE, "") + " aria-current=" + (await s.getAttribute("aria-current")) + " color=" + (await s.evaluate((el) => getComputedStyle(el).color)));
     }
 
     if (vp.name === "390x844") {

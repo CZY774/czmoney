@@ -112,7 +112,7 @@
 </div>
 
 <style>
-  /* Mobile: 12px from the sides, 8px above the bottom nav. md and up: bottom right, 24px in. */
+  /* 12px from the sides, 8px above the tab bar. From 64rem, without a tab bar: bottom right, 24px in. */
   .toast-layer {
     position: fixed;
     left: 12px;
@@ -127,13 +127,13 @@
   }
 
   /* Signed out, there is no bottom nav: sit 16px above the safe area */
-  @media (max-width: 47.98rem) {
+  @media (max-width: 63.98rem) {
     :global(body:not(:has(nav[aria-label="Primary"]))) .toast-layer {
       bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     }
   }
 
-  @media (min-width: 48rem) {
+  @media (min-width: 64rem) {
     .toast-layer {
       left: auto;
       right: 24px;

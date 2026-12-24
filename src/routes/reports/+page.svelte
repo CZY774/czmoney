@@ -541,7 +541,7 @@
 >
   <section
     bind:this={top}
-    class="min-w-0 wide:sticky wide:top-10 wide:self-start"
+    class="min-w-0 wide:sticky wide:top-[calc(var(--bar)+8px)] wide:self-start"
     aria-label="{monthName} {year}"
   >
     <MonthPicker
@@ -567,7 +567,7 @@
       />
       <p class="caption">{note}</p>
       <YearLetters
-        class="mt-5 h-[clamp(180px,36dvh,310px)] wide:h-[clamp(200px,calc(100dvh-480px),420px)]"
+        class="mt-5 h-[clamp(180px,36dvh,310px)] wide:h-[clamp(180px,calc(100dvh-var(--bar)-440px),420px)]"
         {months}
         {values}
         selected={month}

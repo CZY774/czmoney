@@ -247,7 +247,7 @@
     window.scrollTo(0, 0);
     await tick();
     const place = calendar?.placeOf(day) ?? null;
-    const tabBar = window.innerWidth < 768 ? 76 : 0;
+    const tabBar = window.innerWidth < 1024 ? 76 : 0;
     if (place && place.bottom > window.innerHeight - tabBar) {
       window.scrollTo(0, place.bottom - window.innerHeight + tabBar + 24);
       place.y -= window.scrollY;

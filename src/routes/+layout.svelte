@@ -2,7 +2,7 @@
   import "../app.css";
   import { onMount } from "svelte";
   import { page } from "$app/stores";
-  import { supabase, getSignedInUser, signOut } from "$lib/services/supabase";
+  import { supabase, getSignedInUser } from "$lib/services/supabase";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -12,6 +12,7 @@
     hasRetryableItems,
   } from "$lib/services/sync";
   import Toast from "$lib/components/Toast.svelte";
+  import TopNav from "$lib/components/TopNav.svelte";
   import WelcomeModal from "$lib/components/WelcomeModal.svelte";
   import { startIdleTimer, stopIdleTimer } from "$lib/utils/idle-logout";
   import {
@@ -319,12 +320,6 @@
     }
   }
 
-  async function logOut() {
-    await signOut();
-    user = null;
-    goto(resolve("/auth/login"));
-  }
-
   let cameFromApp = false;
 
   afterNavigate((navigation) => {
@@ -332,19 +327,49 @@
   });
 
   $: currentPath = $page.url.pathname;
-  $: isActive = pathMatcher(currentPath);
 
-  function pathMatcher(current: string) {
-    return (path: string) => current === path;
+  const TABS = [
+    { name: "Month", href: "/" },
+    { name: "Budgets", href: "/budgets" },
+    { name: "Reports", href: "/reports" },
+  ] as const;
+
+  // Only one navigation is on the page: words across the top from 64rem, the tab
+  // bar below that
+  let wide = false;
+
+  onMount(() => {
+    const query = matchMedia("(min-width: 64rem)");
+    const measure = () => (wide = query.matches);
+    measure();
+    query.addEventListener("change", measure);
+    return () => query.removeEventListener("change", measure);
+  });
+
+  // A key does what a click on its element does, on the pages that have it
+  const KEYS: Record<string, string> = {
+    n: 'a[aria-label="Add transaction"]',
+    "/": "#month-search",
+    ArrowLeft: 'button[aria-label="Previous month"]',
+    ArrowRight: 'button[aria-label="Next month"]',
+  };
+
+  function onKeydown(event: KeyboardEvent) {
+    // The calendar and the letters of the year have handled their own arrows
+    if (event.defaultPrevented || event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const from = event.target as Element;
+    if (from.closest?.("input, select, textarea")) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    const element = document.querySelector<HTMLElement>(
+      KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key] ??
+        "none",
+    );
+    if (!element) return;
+    event.preventDefault();
+    if (event.key === "/") element.focus();
+    else element.click();
   }
-
-  // Shared by the four tabs: plain words on phones, icon with label from md, labelled row from wide
-  const tabClass =
-    "nav-tab flex items-center pr-[18px] pb-[env(safe-area-inset-bottom,0px)] leading-none max-[20rem]:pr-2.5 md:min-h-14 md:flex-none md:flex-col md:justify-center md:gap-1 md:rounded-lg md:px-1.5 md:pb-0 md:text-[11px] wide:min-h-10 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-sm";
-  const tabCurrent =
-    "is-current text-foreground md:text-blue-text wide:bg-primary/15 wide:text-foreground";
-  const tabOther =
-    "text-ink-2 hover:text-foreground md:text-ink-3 md:hover:text-foreground";
 
   function closeSettings() {
     if (cameFromApp) history.back();
@@ -365,6 +390,8 @@
       : "rounded-full border-[1.5px] border-ink-3";
 </script>
 
+<svelte:window on:keydown={onKeydown} />
+
 <div class="min-h-screen bg-background text-foreground">
   {#if loading}
     <div class="min-h-screen flex items-center justify-center">
@@ -380,28 +407,6 @@
       focusable="false"
     >
       <symbol
-        id="i-dash"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><rect width="7" height="9" x="3" y="3" rx="1" /><rect
-          width="7"
-          height="5"
-          x="14"
-          y="3"
-          rx="1"
-        /><rect width="7" height="9" x="14" y="12" rx="1" /><rect
-          width="7"
-          height="5"
-          x="3"
-          y="16"
-          rx="1"
-        /></symbol
-      >
-      <symbol
         id="i-plus"
         viewBox="0 0 24 24"
         fill="none"
@@ -409,30 +414,6 @@
         stroke-width="2.5"
         stroke-linecap="square"
         stroke-linejoin="round"><path d="M5 12h14M12 5v14" /></symbol
-      >
-      <symbol
-        id="i-target"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><circle cx="12" cy="12" r="10" /><circle
-          cx="12"
-          cy="12"
-          r="6"
-        /><circle cx="12" cy="12" r="2" /></symbol
-      >
-      <symbol
-        id="i-chart"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3" /></symbol
       >
       <symbol
         id="i-gear"
@@ -455,25 +436,17 @@
         stroke-linecap="round"
         stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></symbol
       >
-      <symbol
-        id="i-out"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><path
-          d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"
-        /></symbol
-      >
     </svg>
 
-    <div
-      class="min-h-screen md:grid md:grid-cols-[92px_minmax(0,1fr)] wide:grid-cols-[232px_minmax(0,1fr)]"
-    >
+    {#if wide}
+      <TopNav
+        path={currentPath}
+        status={syncState === "synced" ? "" : syncLabel}
+        offline={syncState === "offline"}
+      />
+    {:else}
       <!-- Mobile header: brand, sync state, settings. Navigation sits at the bottom. -->
-      <header class="flex items-center justify-between px-4 pt-4 md:hidden">
+      <header class="flex items-center justify-between px-4 pt-4 md:px-8">
         <span class="text-base font-semibold tracking-tight">CZmoneY</span>
         <div class="flex items-center gap-2">
           {#if syncState !== "synced"}
@@ -481,7 +454,7 @@
               <i class="inline-block size-[9px] {syncShape}"></i>{syncLabel}
             </span>
           {/if}
-          {#if isActive("/settings")}
+          {#if currentPath === "/settings"}
             <button
               type="button"
               aria-label="Close settings"
@@ -505,110 +478,35 @@
 
       <nav
         aria-label="Primary"
-        class="fixed inset-x-0 bottom-0 z-50 flex h-[calc(68px+env(safe-area-inset-bottom,0px))] items-stretch bg-background pl-4 md:sticky md:top-0 md:col-start-1 md:row-start-1 md:h-dvh md:flex-col md:gap-1 md:self-start md:border-r md:border-border md:px-1.5 md:py-5 wide:px-4 wide:py-6"
+        class="fixed inset-x-0 bottom-0 z-50 flex h-[calc(68px+env(safe-area-inset-bottom,0px))] items-stretch bg-background pl-4 md:pl-8"
       >
-        <a
-          href={resolve("/")}
-          class="hidden items-center justify-center md:order-first md:flex md:h-8 wide:justify-start wide:gap-2.5 wide:px-3"
-          aria-label="CZmoneY"
-        >
-          <span
-            class="font-mono text-sm font-medium tracking-wide text-blue-text wide:hidden"
-            >CZ</span
+        {#each TABS as { name, href } (href)}
+          <a
+            href={resolve(href)}
+            data-sveltekit-preload-data
+            aria-current={currentPath === href ? "page" : undefined}
+            class="nav-tab flex items-center pr-[18px] pb-[env(safe-area-inset-bottom,0px)] leading-none max-[20rem]:pr-2.5 {currentPath ===
+            href
+              ? 'text-foreground'
+              : 'text-ink-2 hover:text-foreground'}">{name}</a
           >
-          <span
-            class="hidden text-[17px] font-semibold tracking-tight wide:inline"
-            >CZmoneY</span
-          >
-        </a>
-
-        <a
-          href={resolve("/")}
-          data-sveltekit-preload-data
-          aria-current={isActive("/") ? "page" : undefined}
-          class="{tabClass} {isActive('/') ? tabCurrent : tabOther}"
-        >
-          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
-            ><use href="#i-dash" /></svg
-          >
-          <span>Month</span>
-        </a>
-        <a
-          href={resolve("/budgets")}
-          data-sveltekit-preload-data
-          aria-current={isActive("/budgets") ? "page" : undefined}
-          class="{tabClass} {isActive('/budgets') ? tabCurrent : tabOther}"
-        >
-          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
-            ><use href="#i-target" /></svg
-          >
-          <span>Budgets</span>
-        </a>
-        <a
-          href={resolve("/reports")}
-          data-sveltekit-preload-data
-          aria-current={isActive("/reports") ? "page" : undefined}
-          class="{tabClass} {isActive('/reports') ? tabCurrent : tabOther}"
-        >
-          <svg class="hidden size-5 flex-none md:block" aria-hidden="true"
-            ><use href="#i-chart" /></svg
-          >
-          <span>Reports</span>
-        </a>
+        {/each}
         <a
           href={resolve("/")}
           on:click={requestAddTransaction}
           aria-label="Add transaction"
-          class="flex w-21 flex-none items-center justify-center bg-primary pb-[env(safe-area-inset-bottom,0px)] text-primary-foreground hover:bg-primary/85 max-md:ml-auto max-[20rem]:w-15 md:order-first md:mx-2 md:my-4 md:h-12 md:w-auto md:self-stretch md:rounded-xl md:pb-0 md:active:scale-95 wide:mx-0 wide:mt-5 wide:mb-4 wide:gap-2 wide:text-sm wide:font-semibold"
+          class="ml-auto flex w-21 flex-none items-center justify-center bg-primary pb-[env(safe-area-inset-bottom,0px)] text-primary-foreground hover:bg-primary/85 max-[20rem]:w-15"
         >
-          <svg class="size-8.5 md:size-5.5" aria-hidden="true"
-            ><use href="#i-plus" /></svg
-          >
-          <span class="hidden wide:inline">Add transaction</span>
+          <svg class="size-8.5" aria-hidden="true"><use href="#i-plus" /></svg>
         </a>
-
-        <div class="hidden md:mt-auto md:flex md:flex-col md:gap-1">
-          {#if syncState !== "synced"}
-            <span
-              class="hidden items-center gap-2 px-3 pb-2 text-xs text-ink-3 md:flex"
-            >
-              <i class="inline-block size-[9px] {syncShape}"></i>{syncLabel}
-            </span>
-          {/if}
-          <a
-            href={resolve("/settings")}
-            data-sveltekit-preload-data
-            aria-current={isActive("/settings") ? "page" : undefined}
-            class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm {isActive(
-              '/settings',
-            )
-              ? 'text-blue-text wide:bg-primary/15 wide:text-foreground'
-              : 'text-ink-3 hover:text-foreground'}"
-          >
-            <svg class="size-5 flex-none" aria-hidden="true"
-              ><use href="#i-gear" /></svg
-            >
-            <span class="hidden wide:inline">Settings</span>
-          </a>
-          <button
-            type="button"
-            on:click={logOut}
-            class="flex min-h-10 items-center justify-start gap-3 rounded-lg px-3 text-sm text-ink-3 hover:text-foreground"
-          >
-            <svg class="size-5 flex-none" aria-hidden="true"
-              ><use href="#i-out" /></svg
-            >
-            <span class="hidden wide:inline">Sign out</span>
-          </button>
-        </div>
       </nav>
+    {/if}
 
-      <main
-        class="min-w-0 px-4 pt-4 pb-28 sm:px-6 md:col-start-2 md:row-start-1 md:px-8 md:pt-8 md:pb-14 wide:px-12 wide:pt-10"
-      >
-        <slot />
-      </main>
-    </div>
+    <main
+      class="min-w-0 px-4 pt-4 pb-28 sm:px-6 md:px-8 wide:px-[var(--gutter)] wide:pt-2 wide:pb-14"
+    >
+      <slot />
+    </main>
 
     <WelcomeModal
       bind:open={showWelcomeModal}

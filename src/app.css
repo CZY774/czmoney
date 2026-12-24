@@ -22,10 +22,10 @@
 /* Palette: black paper, one blue (Cobalt). Warm colors are status only.
    Token names are kept from the old theme so pages not yet ported still render. */
 @theme {
-  /* Labelled sidebar and two-column dashboard. Must be in rem like the default
+  /* Navigation across the top and two columns. Must be in rem like the default
      breakpoints: a px arbitrary variant (min-[1120px]:) is emitted before md:
      in the built CSS, so md: utilities override it. */
-  --breakpoint-wide: 70rem;
+  --breakpoint-wide: 64rem;
 
   --color-border: #2a2d34;
   --color-input: #2a2d34;
@@ -77,6 +77,11 @@
 /* The app is dark only: native controls (date picker icon, selects, scrollbars) draw in their dark style */
 :root {
   color-scheme: dark;
+  /* From 64rem: the height of the navigation, the space beside the text, and the
+     right column, which the add block stands on */
+  --bar: clamp(64px, 9.4dvh, 104px);
+  --gutter: clamp(20px, 2.2vw, 40px);
+  --aside: clamp(340px, 30vw, 580px);
 }
 
 /* The page behind an open dialog does not scroll. The place of the scrollbar
@@ -114,22 +119,20 @@ body {
 }
 
 /* Phone tab bar: the current tab is set wide and heavy, the others narrow */
-@media (width < 48rem) {
-  .nav-tab {
-    font-family: var(--font-display);
-    font-size: 17px;
-    font-variation-settings:
-      "wdth" 65,
-      "wght" 450;
-    transition:
-      font-variation-settings 0.35s cubic-bezier(0.2, 0.9, 0.2, 1),
-      color 0.2s;
-  }
-  .nav-tab.is-current {
-    font-variation-settings:
-      "wdth" 135,
-      "wght" 850;
-  }
+.nav-tab {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-variation-settings:
+    "wdth" 65,
+    "wght" 450;
+  transition:
+    font-variation-settings 0.35s cubic-bezier(0.2, 0.9, 0.2, 1),
+    color 0.2s;
+}
+.nav-tab[aria-current] {
+  font-variation-settings:
+    "wdth" 135,
+    "wght" 850;
 }
 /* Galaxy Fold cover (280px) */
 @media (width <= 20rem) {

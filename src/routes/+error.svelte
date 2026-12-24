@@ -215,23 +215,15 @@
   }
 
   @media (width >= 48rem) {
-    .error-page {
-      --around: 88px;
-      margin-bottom: 0;
-    }
-
-    .bare {
-      --around: 0px;
-    }
-
     .way-out {
       max-height: 460px;
     }
   }
 
-  @media (width >= 70rem) {
+  @media (width >= 64rem) {
     .error-page:not(.bare) {
-      --around: 96px;
+      --around: calc(var(--bar) + 64px);
+      margin-bottom: 0;
     }
   }
 </style>

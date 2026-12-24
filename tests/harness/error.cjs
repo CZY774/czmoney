@@ -140,7 +140,7 @@ async function sizes(browser) {
       const t = await phone(browser, { width, height, inside });
       await t.open(path);
       const l = await t.letters();
-      const o = await t.page.evaluate(() => { const nav = [...document.querySelectorAll("nav")].map((n) => n.getBoundingClientRect()).find((r) => r.width > r.height); return { side: document.documentElement.scrollWidth - document.documentElement.clientWidth, down: document.documentElement.scrollHeight - innerHeight, free: nav ? nav.top : innerHeight, low: [...document.querySelectorAll("main a, main button")].filter((e) => e.offsetHeight && e.offsetHeight < 44).length }; });
+      const o = await t.page.evaluate(() => { const nav = [...document.querySelectorAll("nav")].map((n) => n.getBoundingClientRect()).find((r) => r.top > 0 && r.width > r.height); return { side: document.documentElement.scrollWidth - document.documentElement.clientWidth, down: document.documentElement.scrollHeight - innerHeight, free: nav ? nav.top : innerHeight, low: [...document.querySelectorAll("main a, main button")].filter((e) => e.offsetHeight && e.offsetHeight < 44).length }; });
       if (!l || l.word !== word) { bad.push(path + " shows " + (l && l.word)); await t.context.close(); continue; }
       if (o.side > 0) bad.push(path + " scrolls sideways");
       if (o.low) bad.push(path + " low targets");

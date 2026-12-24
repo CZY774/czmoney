@@ -135,9 +135,9 @@
     width = calendar.clientWidth;
     // What is left of the screen under the figure: offsetTop counts from the
     // Month section, the rest is the header above it and the phone tab bar below
-    const phone = window.innerWidth < 768;
+    const tabBar = window.innerWidth < 1024;
     room =
-      window.innerHeight - calendar.offsetTop - (phone ? 76 + 72 : 40 + 32);
+      window.innerHeight - calendar.offsetTop - (tabBar ? 76 + 72 : 40 + 32);
   }
 
   /** Works out the target layout and gives every date its final letterform */
