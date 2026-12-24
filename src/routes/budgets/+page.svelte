@@ -20,6 +20,7 @@
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
   import { toast } from "$lib/stores/toast";
   import BigFigure from "$lib/components/BigFigure.svelte";
+  import { digits, typedAmount } from "$lib/utils/amount";
   import { displayFontReady, fitStyle, shapeFor } from "$lib/utils/elasticType";
   import { localMonthString } from "$lib/utils/localDate";
 
@@ -62,9 +63,6 @@
   let width = 0;
   let height = 0;
   let fontReady = false;
-
-  const digits = (amount: number) =>
-    new Intl.NumberFormat("id-ID").format(Math.round(amount));
 
   $: expenses = rows.filter((row) => row.type === "expense");
   $: spentIn = totals(expenses);
@@ -317,20 +315,6 @@
     draft.limit = Number(e.currentTarget.value);
   }
 
-  // Sets the dots while typing and keeps the cursor before the same digit
-  function typeLimit(e: FieldEvent) {
-    const field = e.currentTarget;
-    let after = field.value
-      .slice(field.selectionEnd ?? field.value.length)
-      .replace(/\D/g, "").length;
-    draft.limit = Number(field.value.replace(/\D/g, "").slice(0, MAX_DIGITS));
-    const text = draft.limit ? digits(draft.limit) : "";
-    let at = text.length;
-    while (after > 0 && at > 0) if (/\d/.test(text[--at])) after--;
-    field.value = text;
-    field.setSelectionRange(at, at);
-  }
-
   function typeAlert(e: FieldEvent) {
     const field = e.currentTarget;
     draft.alert = Math.min(100, Number(field.value.replace(/\D/g, "")));
@@ -509,7 +493,11 @@
                         autocomplete="off"
                         value={draft.limit ? digits(draft.limit) : ""}
                         disabled={offline}
-                        on:input={typeLimit}
+                        on:input={(e) =>
+                          (draft.limit = typedAmount(
+                            e.currentTarget,
+                            MAX_DIGITS,
+                          ))}
                         on:change={() => commit(true)}
                       /></label
                     >
