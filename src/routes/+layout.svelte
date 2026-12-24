@@ -11,6 +11,7 @@
     clearTransactionCache,
     hasRetryableItems,
   } from "$lib/services/sync";
+  import AppName from "$lib/components/AppName.svelte";
   import Toast from "$lib/components/Toast.svelte";
   import TopNav from "$lib/components/TopNav.svelte";
   import { startIdleTimer, stopIdleTimer } from "$lib/utils/idle-logout";
@@ -396,7 +397,7 @@
     {:else}
       <!-- Mobile header: brand, sync state, settings. Navigation sits at the bottom. -->
       <header class="flex items-center justify-between px-4 pt-4 md:px-8">
-        <span class="text-base font-semibold tracking-tight">CZmoneY</span>
+        <AppName />
         <div class="flex items-center gap-2">
           {#if syncState !== "synced"}
             <span class="flex items-center gap-2 text-xs text-ink-3">

@@ -1,36 +1,8 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 512 512">
-  <defs>
-    <style>
-      .cls-1, .cls-2, .cls-3 {
-        isolation: isolate;
-      }
-
-      .cls-2 {
-        font-size: 136.1px;
-        letter-spacing: 0em;
-      }
-
-      .cls-2, .cls-3 {
-        fill: #fff;
-        font-family: Inter-ExtraBold, Inter;
-        font-weight: 700;
-      }
-
-      .cls-4 {
-        fill: #0f1a24;
-        stroke-width: 0px;
-      }
-
-      .cls-3 {
-        font-size: 120.1px;
-        letter-spacing: 0em;
-      }
-    </style>
-  </defs>
-  <rect class="cls-4" width="512" height="512"/>
-  <g class="cls-1">
-    <text class="cls-2" transform="translate(37.3 351.6)"><tspan x="0" y="0">CZ</tspan></text>
-    <text class="cls-3" transform="translate(37.3 442.1)"><tspan x="0" y="0">moneY</tspan></text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path fill="#2f62ff" d="M0 0H512V512H0Z" />
+  <path
+    fill="#fff"
+    d="M168 209.9V147Q168 112 133 112H127Q92 112 92 147V365Q92 400 127 400H133Q168 400 168 365V302.1H142V365Q142 376 135.4 376H124.6Q118 376 118 365V147Q118 136 124.6 136H135.4Q142 136 142 147V209.9Z"
+  />
+  <path fill="#fff" d="M192 112H420V196L308.5 316H420V400H192V316L303.5 196H192Z" />
 </svg>

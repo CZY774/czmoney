@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
   import { resolve } from "$app/paths";
+  import AppName from "$lib/components/AppName.svelte";
   import ElasticHeading from "$lib/components/ElasticHeading.svelte";
 
   // The frame of the signed-out pages: a title as wide as the screen, one line
@@ -41,7 +42,7 @@
 
 <div class="page" class:blue data-page={blue ? "blue" : undefined}>
   <header>
-    <a class="brand" href={resolve("/")}>CZmoneY</a>
+    <a href={resolve("/")}><AppName /></a>
     <a class="other" href={resolve(other)}
       >{other === "/auth/login" ? "Sign in" : "Create account"}</a
     >
@@ -112,12 +113,6 @@
     display: flex;
     min-height: 44px;
     align-items: center;
-  }
-
-  .brand {
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
   }
 
   .other {

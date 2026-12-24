@@ -3,6 +3,7 @@
   import { afterNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/stores";
+  import AppName from "$lib/components/AppName.svelte";
   import MorphWord from "$lib/components/MorphWord.svelte";
   import { getSignedInUser } from "$lib/services/supabase";
   import { closestPage, pageAt, typedWord } from "$lib/utils/closestPage";
@@ -68,7 +69,7 @@
 {#if signedIn !== null}
   <svelte:element this={bare ? "main" : "div"} class="error-page" class:bare>
     {#if bare}
-      <a class="brand" href={resolve("/")}>CZmoneY</a>
+      <a class="brand" href={resolve("/")}><AppName /></a>
     {/if}
 
     {#if missing}
@@ -167,9 +168,6 @@
     height: 52px;
     align-items: center;
     margin-bottom: 8px;
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
   }
 
   h1 {

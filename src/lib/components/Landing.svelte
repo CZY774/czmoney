@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import AppName from "$lib/components/AppName.svelte";
   import BigFigure from "$lib/components/BigFigure.svelte";
   import MonthCalendar from "$lib/components/MonthCalendar.svelte";
   import { displayFontReady, loadMotion, motion } from "$lib/utils/elasticType";
@@ -166,7 +167,7 @@
 
 <div class="landing">
   <header>
-    <p class="brand">CZmoneY</p>
+    <p><AppName /></p>
     <p>Example, not your data</p>
   </header>
 
@@ -230,12 +231,6 @@
     align-items: center;
     justify-content: space-between;
     font-size: 15px;
-  }
-
-  .brand {
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
   }
 
   .month {
@@ -326,6 +321,13 @@
     font-variation-settings:
       "wdth" 70,
       "wght" 500;
+  }
+
+  /* Galaxy Fold cover (280px) */
+  @media (width < 20rem) {
+    header {
+      font-size: 13px;
+    }
   }
 
   @media (width <= 22rem) {
