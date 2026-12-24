@@ -139,12 +139,12 @@ async function years(browser) {
 
   // The slow answer of another year must not land on this one
   t.server.delay = (end) => (end === thisMonth ? 0 : 900);
-  await t.page.locator("#month-select").fill(monthsBack(30));
+  await t.page.locator("#month-pick").fill(monthsBack(30));
   await sleep(100);
-  await t.page.locator("#month-select").fill(monthsBack(3));
+  await t.page.locator("#month-pick").fill(monthsBack(3));
   await sleep(1500);
   check("a late answer for another year is dropped", (await t.figure()) === "Rp " + digits(spentIn(monthsBack(3))) && (await t.page.locator(".letters button").first().getAttribute("aria-label")).includes(YEAR.months[0].slice(0, 4)), (await t.title()) + ", " + (await t.figure()));
-  await t.page.locator("#month-select").fill(monthsBack(30));
+  await t.page.locator("#month-pick").fill(monthsBack(30));
   await sleep(1500);
   check("the month picker reaches older years", (await t.title()).startsWith(nameOf(monthsBack(30))) && /[1-9]/.test(await t.figure()), (await t.title()) + ", " + (await t.figure()));
   await t.context.close();
@@ -220,7 +220,7 @@ async function offline(browser) {
   await t.letter(monthsBack(5)).click();
   await sleep(200);
   check("offline, every month of the year opens", (await t.figure()) === "Rp " + digits(spentIn(monthsBack(5))));
-  await t.page.locator("#month-select").fill("2020-01");
+  await t.page.locator("#month-pick").fill("2020-01");
   await t.page.getByText("Couldn't load January 2020. Check your connection.").waitFor({ timeout: 3000 }).catch(() => {});
   check("offline, a year it does not have says so", await t.page.getByText("Couldn't load January 2020. Check your connection.").isVisible());
   await t.context.setOffline(false);

@@ -14,6 +14,7 @@
   import Landing from "$lib/components/Landing.svelte";
   import MonthCalendar from "$lib/components/MonthCalendar.svelte";
   import MonthList from "$lib/components/MonthList.svelte";
+  import MonthPicker from "$lib/components/MonthPicker.svelte";
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
   import TransactionForm from "$lib/components/TransactionForm.svelte";
   import { loadCategories } from "$lib/services/categories";
@@ -106,25 +107,6 @@
       }
     }
     await refresh();
-  }
-
-  function stepMonth(by: number) {
-    const [year, monthNumber] = month.split("-").map(Number);
-    void openMonth(localMonthString(new Date(year, monthNumber - 1 + by, 1)));
-  }
-
-  function pickMonth(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    if (input.value) void openMonth(input.value);
-    else input.value = month;
-  }
-
-  function showMonthPicker(event: Event) {
-    try {
-      (event.currentTarget as HTMLInputElement).showPicker();
-    } catch {
-      // Not supported: the field itself still takes a month
-    }
   }
 
   function handleVisible() {
@@ -571,42 +553,7 @@
 
     <!-- relative: the calendar measures its place from the top of this section -->
     <section class="relative min-w-0" aria-label={monthLabel}>
-      <div class="flex items-center justify-between">
-        <div class="pick">
-          <h1>{monthLabel}</h1>
-          <svg viewBox="0 0 12 12" aria-hidden="true"
-            ><path d="m2 4 4 4 4-4" /></svg
-          >
-          <input
-            id="month-pick"
-            type="month"
-            value={month}
-            aria-label="Choose a month"
-            on:click={showMonthPicker}
-            on:change={pickMonth}
-          />
-        </div>
-        <div class="-mr-3 flex">
-          <button
-            type="button"
-            class="step"
-            aria-label="Previous month"
-            on:click={() => stepMonth(-1)}
-            ><svg viewBox="0 0 18 18" aria-hidden="true"
-              ><path d="M11 3 5 9l6 6" /></svg
-            ></button
-          >
-          <button
-            type="button"
-            class="step"
-            aria-label="Next month"
-            on:click={() => stepMonth(1)}
-            ><svg viewBox="0 0 18 18" aria-hidden="true"
-              ><path d="m7 3 6 6-6 6" /></svg
-            ></button
-          >
-        </div>
-      </div>
+      <MonthPicker {month} on:pick={({ detail }) => openMonth(detail)} />
 
       {#if missing}
         <!-- prettier-ignore -->
@@ -694,59 +641,6 @@
 {/if}
 
 <style>
-  .pick {
-    position: relative;
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .pick h1 {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .pick svg {
-    width: 12px;
-    height: 12px;
-    color: var(--color-ink-2);
-  }
-
-  /* The native month field, laid over the name so a tap opens its picker */
-  .pick input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    cursor: pointer;
-    opacity: 0;
-  }
-
-  .pick:has(input:focus-visible) {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
-  }
-
-  .step {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-  }
-
-  .step svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .pick svg,
-  .step svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-  }
-
   .caption {
     display: flex;
     min-height: 24px;

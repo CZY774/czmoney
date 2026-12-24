@@ -212,7 +212,7 @@ async function offline(browser) {
 
   await p.open("/reports");
   check("offline: Reports shows the month that Month kept on this device", (await p.shows("Everything")) && (await p.page.getByText("Couldn't load").count()) === 0 && p.path() === "/reports", p.path());
-  await p.page.locator("#month-select").fill("2020-01");
+  await p.page.locator("#month-pick").fill("2020-01");
   check("offline: Reports says that a month it does not have could not be loaded", await p.shows("Couldn't load January 2020"));
   await p.open("/settings");
   check("offline: Settings says so and shows no empty profile form", (await p.shows("Couldn't load your profile")) && (await p.shows("Couldn't load your snapshots")) && (await p.page.locator("#full-name").count()) === 0 && (await p.page.getByText("No snapshots yet").count()) === 0, p.path());

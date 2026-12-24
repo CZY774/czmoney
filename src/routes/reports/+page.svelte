@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import BigFigure from "$lib/components/BigFigure.svelte";
+  import MonthPicker from "$lib/components/MonthPicker.svelte";
   import MonthTargets from "$lib/components/MonthTargets.svelte";
   import SmartInsights from "$lib/components/SmartInsights.svelte";
   import YearLetters from "$lib/components/YearLetters.svelte";
@@ -306,29 +307,11 @@
   /* ---- choosing a month and a category ---- */
 
   function openMonth(next: string) {
-    if (!user || !/^\d{4}-\d{2}$/.test(next)) return;
+    if (!user) return;
     month = next;
     if (dragging) return;
     void loadSummary();
     if (yearOf(next)[11] !== end) void loadYear();
-  }
-
-  function stepMonth(by: number) {
-    openMonth(localMonthString(new Date(year, monthNumber - 1 + by, 1)));
-  }
-
-  function pickMonth(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    if (input.value) openMonth(input.value);
-    else input.value = month;
-  }
-
-  function showMonthPicker(event: Event) {
-    try {
-      (event.currentTarget as HTMLInputElement).showPicker();
-    } catch {
-      // Not supported: the field itself still takes a month
-    }
   }
 
   function pickCategory(name: string) {
@@ -587,48 +570,13 @@
   <section
     bind:this={top}
     class="min-w-0 wide:sticky wide:top-10 wide:self-start"
-    aria-labelledby="h-reports"
+    aria-label="{monthName} {year}"
   >
-    <div class="flex items-center justify-between">
-      <div class="pick">
-        <h1 id="h-reports">
-          <span class="sr-only">Reports,</span>
-          {monthName}
-          {year}
-        </h1>
-        <svg viewBox="0 0 12 12" aria-hidden="true"
-          ><path d="m2 4 4 4 4-4" /></svg
-        >
-        <input
-          id="month-select"
-          type="month"
-          value={month}
-          aria-label="Choose a month"
-          on:click={showMonthPicker}
-          on:change={pickMonth}
-        />
-      </div>
-      <div class="-mr-3 flex">
-        <button
-          type="button"
-          class="step"
-          aria-label="Previous month"
-          on:click={() => stepMonth(-1)}
-          ><svg viewBox="0 0 18 18" aria-hidden="true"
-            ><path d="M11 3 5 9l6 6" /></svg
-          ></button
-        >
-        <button
-          type="button"
-          class="step"
-          aria-label="Next month"
-          on:click={() => stepMonth(1)}
-          ><svg viewBox="0 0 18 18" aria-hidden="true"
-            ><path d="m7 3 6 6-6 6" /></svg
-          ></button
-        >
-      </div>
-    </div>
+    <MonthPicker
+      {month}
+      page="Reports"
+      on:pick={({ detail }) => openMonth(detail)}
+    />
 
     {#if deviceRead && !total && !loading}
       <p class="max-w-prose py-10 text-ink-2">
@@ -759,59 +707,6 @@
 </div>
 
 <style>
-  /* The month picker of the Month page */
-  .pick {
-    position: relative;
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .pick h1 {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .pick svg {
-    width: 12px;
-    height: 12px;
-    color: var(--color-ink-2);
-  }
-
-  .pick input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    cursor: pointer;
-    opacity: 0;
-  }
-
-  .pick:has(input:focus-visible) {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
-  }
-
-  .step {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-  }
-
-  .step svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .pick svg,
-  .step svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-  }
-
   .caption {
     min-height: 24px;
     color: var(--color-ink-2);
