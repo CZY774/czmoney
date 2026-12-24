@@ -221,8 +221,12 @@ async function otherAddresses(browser) {
   const closest = await p.shows("Budgets is the closest.");
   await p.page.locator(".way-out").click().catch(() => {});
   check("offline: a mistyped address offers the closest page, and a tap opens it", closest && (await p.shows("in all budgets")) && p.path() === "/budgets", p.answer + " " + p.path());
-  await p.open("/old/2024/budgtes");
-  check("offline: also with three parts", p.answer === "404 worker" && (await p.shows("Budgets is the closest.")), p.answer);
+  const deep = [];
+  for (const parts of [2, 3, 4, 9, 30]) {
+    await p.open("/old".repeat(parts - 1) + "/budgtes");
+    if (p.answer !== "404 worker" || !(await p.shows("Budgets is the closest."))) deep.push(parts + ": " + p.answer);
+  }
+  check("offline: also with 2, 3, 4, 9 and 30 parts", deep.length === 0, deep.join(", "));
   await p.open("/transactions");
   check("offline: /transactions opens Month", (await p.figure(4000)) === figure && p.path() === "/", p.answer + " " + p.path());
   await p.open("/budgets/");

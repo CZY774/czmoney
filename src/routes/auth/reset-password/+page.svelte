@@ -4,7 +4,7 @@
   import { resolve } from "$app/paths";
   import AuthField from "$lib/components/AuthField.svelte";
   import AuthPage from "$lib/components/AuthPage.svelte";
-  import { supabase } from "$lib/services/supabase";
+  import { describeAuthError, supabase } from "$lib/services/supabase";
   import { toast } from "$lib/stores/toast";
 
   let password = "";
@@ -56,7 +56,7 @@
     loading = false;
 
     if (updateError) {
-      error = updateError.message;
+      error = describeAuthError(updateError);
     } else {
       toast.success("Password updated");
       await supabase.auth.signOut();

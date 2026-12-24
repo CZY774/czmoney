@@ -25,6 +25,7 @@ async function main() {
       const url = new URL(request.url());
       const name = url.pathname.split("/").pop();
       sent.push({ name, method: request.method(), url });
+      if (answers[name] === "none") return route.abort("connectionfailed");
       if (answers[name]) return json(route, { code: "test", msg: answers[name][1] }, answers[name][0]);
       if (name === "signup") return json(route, session.user);
       if (name === "recover") return json(route, {});
@@ -224,6 +225,20 @@ async function main() {
     await u.context.close();
   }
 
+  // The browser says it is online, but the server cannot be reached or is down
+  async function noAnswer() {
+    const link = "/auth/reset-password#access_token=" + session.access_token + "&refresh_token=test&expires_in=3600&token_type=bearer&type=recovery";
+    for (const [path, name] of [["/auth/login", "token"], ["/auth/register", "signup"], ["/auth/forgot-password", "recover"], [link, "user"]]) {
+      const t = await open(path);
+      await t.page.locator("form input").first().waitFor();
+      for (const input of await t.page.locator("form input").all()) await input.fill((await input.getAttribute("id")) === "email" ? "uji@example.com" : "rahasia1");
+      const said = [];
+      for (const answer of ["none", [503, "down"]]) { t.answers[name] = answer; await t.send(); said.push(await t.error()); }
+      check("no answer " + path.split("#")[0] + ": says that, in words, and can be sent again", said.every((s) => s === "The server did not answer. Check your connection, or try again later.") && (await t.page.locator(".send").isEnabled()), said.join(" / "));
+      await t.context.close();
+    }
+  }
+
   const SIZES = [[280, 653], [320, 568], [360, 640], [390, 844], [600, 960], [667, 375], [820, 1180], [1024, 768], [1120, 800], [1440, 900], [1920, 1080]];
   const LONG = "nama.yang.panjang.sekali@perusahaan.co.id";
 
@@ -269,7 +284,7 @@ async function main() {
 
   await Promise.all([landing(), login(), register(), forgot()]);
   await Promise.all([newPassword(), sizes("/"), sizes("/auth/login"), sizes("/auth/register")]);
-  await Promise.all([sizes("/auth/forgot-password"), sizes("/auth/reset-password"), noConnection()]);
+  await Promise.all([sizes("/auth/forgot-password"), sizes("/auth/reset-password"), noConnection(), noAnswer()]);
   await browser.close();
   console.log("pageerrors:", JSON.stringify(errors));
   console.log("ALL OK: " + (results.length > 0 && results.every(Boolean) && errors.length === 0));

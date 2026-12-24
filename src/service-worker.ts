@@ -14,10 +14,11 @@ const PAGES = [
   "/auth/forgot-password",
   "/auth/reset-password",
 ];
-// These do not exist, so the answer is the error page, which opens for every other
-// address. A page names its files relative to its own address, so there is one for
-// each number of parts.
-const NO_PAGE = ["/no-page", "/no-page/here", "/no-page/here/either"];
+// This does not exist, so the answer is the error page, which opens for every other
+// address. A page names its files relative to its own address ("../../_app"), and a
+// browser ignores each "../" above the top. So the page of an address with 30 parts
+// also finds its files at every shorter one.
+const NO_PAGE = "/no-page" + "/here".repeat(29);
 
 // Install - cache static assets and pages. A new version then waits until Refresh
 // is tapped or every tab of the app is closed.
@@ -31,7 +32,7 @@ self.addEventListener("install", (event) => {
             ...ASSETS,
             ...PAGES.map((path) => new Request(path, { cache: "reload" })),
           ]),
-          ...NO_PAGE.map((path) => storeErrorPage(cache, path)),
+          storeErrorPage(cache),
         ]),
       ),
   );
@@ -96,9 +97,9 @@ self.addEventListener("fetch", (event) => {
 });
 
 // addAll() refuses an answer with status 404
-async function storeErrorPage(cache: Cache, path: string) {
-  const answer = await fetch(path, { cache: "reload" });
-  if (answer.status === 404) await cache.put(path, answer);
+async function storeErrorPage(cache: Cache) {
+  const answer = await fetch(NO_PAGE, { cache: "reload" });
+  if (answer.status === 404) await cache.put(NO_PAGE, answer);
 }
 
 // Where the server sends an address on to: the list is on Month now, and no
@@ -119,8 +120,7 @@ async function openPage(request: Request, path: string): Promise<Response> {
     return fresh.catch(async () => {
       const goal = movedTo(path);
       if (goal !== path) return Response.redirect(self.location.origin + goal);
-      const errorPage = NO_PAGE[path.split("/").length - 2];
-      return (errorPage && (await cache.match(errorPage))) || Response.error();
+      return (await cache.match(NO_PAGE)) || Response.error();
     });
   }
   const tooSlow = new Promise<Response>((resolve) =>

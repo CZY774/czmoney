@@ -1,7 +1,7 @@
 <script lang="ts">
   import AuthField from "$lib/components/AuthField.svelte";
   import AuthPage from "$lib/components/AuthPage.svelte";
-  import { supabase } from "$lib/services/supabase";
+  import { describeAuthError, supabase } from "$lib/services/supabase";
 
   let email = "";
   let password = "";
@@ -29,7 +29,7 @@
     });
 
     if (authError) {
-      error = authError.message;
+      error = describeAuthError(authError);
     } else {
       emailSent = true;
     }

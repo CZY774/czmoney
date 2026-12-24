@@ -1,6 +1,7 @@
 import {
   createClient,
   isAuthRetryableFetchError,
+  type AuthError,
   type Session,
   type SupabaseClient,
   type User,
@@ -104,6 +105,14 @@ export async function getSignedInUser(): Promise<User | null> {
   } catch {
     return null;
   }
+}
+
+/** What the signed-out pages say about a request that failed */
+export function describeAuthError(error: AuthError): string {
+  // Its own text is "Failed to fetch", or "{}" after a 503
+  return isAuthRetryableFetchError(error)
+    ? "The server did not answer. Check your connection, or try again later."
+    : error.message;
 }
 
 export async function signUp(email: string, password: string) {
