@@ -12,7 +12,6 @@ This repository is intentionally documented conservatively. Do not claim financi
 - TypeScript
 - Tailwind CSS 4
 - Supabase Auth and PostgreSQL
-- ApexCharts (Reports only)
 - GSAP for the motion on Month and the landing page, loaded after the page has painted
 - Self-hosted variable fonts: Mona Sans for text, Anybody for display type (`static/fonts/`, latin subset)
 - Google Gemini API
