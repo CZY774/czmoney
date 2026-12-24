@@ -13,34 +13,36 @@
   const MONTH = "2026-12";
   // Outside the month, so no date is marked as today
   const AFTER = "2027-01-01";
-  const SAMPLE: Record<number, [what: string, spent: number]> = {
-    1: ["Home internet", 385000],
-    2: ["Nasi padang", 27000],
-    4: ["Fuel", 50000],
-    5: ["Groceries", 214000],
-    6: ["Cinema", 90000],
-    8: ["Electricity", 512000],
-    9: ["Kopi susu", 22000],
-    11: ["Lunch near campus", 35000],
-    12: ["Birthday gift", 685000],
-    13: ["Martabak", 48000],
-    15: ["Train ticket", 74000],
-    16: ["Phone plan", 150000],
-    18: ["Mie ayam", 19000],
-    19: ["Running shoes", 459000],
-    20: ["Futsal court", 120000],
-    22: ["Parking", 10000],
-    23: ["Doctor visit", 260000],
-    25: ["Nasi padang", 31000],
-    26: ["Groceries", 238000],
-    27: ["Concert ticket", 350000],
-    29: ["Fuel", 50000],
-    30: ["Desk lamp", 142000],
+  const SAMPLE: Record<number, [what: string, least: number, most: number]> = {
+    1: ["Home internet", 280000, 450000],
+    2: ["Nasi padang", 20000, 35000],
+    4: ["Fuel", 30000, 75000],
+    5: ["Groceries", 140000, 320000],
+    6: ["Cinema", 50000, 130000],
+    8: ["Electricity", 300000, 700000],
+    9: ["Kopi susu", 18000, 32000],
+    11: ["Lunch near campus", 20000, 45000],
+    12: ["Birthday gift", 250000, 900000],
+    13: ["Martabak", 30000, 70000],
+    15: ["Train ticket", 60000, 180000],
+    16: ["Phone plan", 75000, 200000],
+    18: ["Mie ayam", 13000, 25000],
+    19: ["Running shoes", 350000, 800000],
+    20: ["Futsal court", 80000, 200000],
+    22: ["Parking", 4000, 15000],
+    23: ["Doctor visit", 150000, 400000],
+    25: ["Nasi padang", 20000, 35000],
+    26: ["Groceries", 140000, 320000],
+    27: ["Concert ticket", 250000, 750000],
+    29: ["Fuel", 30000, 75000],
+    30: ["Desk lamp", 80000, 220000],
   };
-  const days = Array.from({ length: 31 }, (_, i) => ({
-    spent: SAMPLE[i + 1]?.[1] ?? 0,
-    income: 0,
-  }));
+  // Other amounts on every visit, so nobody takes them for their own
+  const days = Array.from({ length: 31 }, (_, i) => {
+    const [, least, most] = SAMPLE[i + 1] ?? ["", 0, 0];
+    const spent = least + Math.random() * (most - least);
+    return { spent: Math.round(spent / 1000) * 1000, income: 0 };
+  });
   const TOTAL = days.reduce((sum, day) => sum + day.spent, 0);
   /** Height of the weekday names above the calendar */
   const WEEKDAYS = 18;
@@ -163,9 +165,12 @@
 </script>
 
 <div class="landing">
-  <p class="brand">CZmoneY</p>
+  <header>
+    <p class="brand">CZmoneY</p>
+    <p>Example, not your data</p>
+  </header>
 
-  <section class="month" aria-label="A sample month">
+  <section class="month" aria-label="An example month">
     <p class="caption">{caption}</p>
     <BigFigure
       class="mt-1 mb-2 h-[clamp(64px,12.3svh,104px)] flex-none md:h-[clamp(90px,12.3svh,144px)] wide:h-36"
@@ -193,7 +198,7 @@
   <main class="words">
     <h1>The heavier the day, the more it cost.</h1>
     <!-- prettier-ignore -->
-    <p>Write down what you spend and see which days it went. Works offline. Sample month.</p>
+    <p>Write down what you spend and see which days it went. Works offline.</p>
     <!-- The label also tells Toast.svelte to stay above this bar on a phone -->
     <nav aria-label="Primary">
       <a
@@ -218,13 +223,19 @@
     padding: 0 16px calc(var(--bar) + 16px);
   }
 
-  .brand {
+  header {
+    display: flex;
     height: 52px;
     flex: none;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 15px;
+  }
+
+  .brand {
     font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.02em;
-    line-height: 52px;
   }
 
   .month {
@@ -332,9 +343,8 @@
       padding: 0 32px 48px;
     }
 
-    .brand {
+    header {
       height: 72px;
-      line-height: 72px;
     }
 
     h1 {
@@ -388,8 +398,10 @@
       column-gap: 64px;
     }
 
-    .brand {
-      grid-column: span 2;
+    /* The label stands over the figure, not over the words */
+    .month,
+    .words {
+      grid-row: 2;
     }
 
     .words {

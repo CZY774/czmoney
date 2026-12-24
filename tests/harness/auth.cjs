@@ -57,19 +57,26 @@ async function main() {
   const caption = (page) => page.locator(".caption").innerText();
   const ended = (page) => page.waitForFunction(() => document.querySelector(".calendar.ready") && !document.querySelector(".calendar.playing"), null, { timeout: 15000 });
   const day = (page, n) => page.getByRole("button", { name: new RegExp("^" + n + " December") });
+  // The amounts differ on every visit. Each date says what it cost: the first is the whole month.
+  const costs = (page) => page.evaluate(() => {
+    const each = [...document.querySelectorAll(".calendar button")].map((b) => Number((b.getAttribute("aria-label").split("spent Rp ")[1] || "0").split(",")[0].replaceAll(".", "")));
+    return [each.reduce((a, b) => a + b, 0), ...each].map((n) => n.toLocaleString("id-ID"));
+  });
 
   async function landing() {
     const t = await open("/", { motion: "no-preference", until: "load" });
     await t.page.locator(".calendar.ready.playing").waitFor();
     check("landing plays the month", true);
     await ended(t.page);
-    check("landing ends on the whole month", (await figure(t.page)) === "3.971.000" && (await caption(t.page)) === "One month of spending, in Rp", await figure(t.page));
+    const cost = await costs(t.page);
+    check("landing says that it is an example", await t.page.getByText("Example, not your data").isVisible());
+    check("landing ends on the whole month", (await figure(t.page)) === cost[0] && cost[0].length === 9 && (await caption(t.page)) === "One month of spending, in Rp", await figure(t.page));
     await day(t.page, 9).click();
     await sleep(900);
-    check("landing a tap shows what that day cost", (await figure(t.page)) === "22.000" && (await caption(t.page)) === "9 December: Kopi susu", (await caption(t.page)) + ", " + (await figure(t.page)));
+    check("landing a tap shows what that day cost", (await figure(t.page)) === cost[9] && (await caption(t.page)) === "9 December: Kopi susu", (await caption(t.page)) + ", " + (await figure(t.page)));
     await day(t.page, 9).click();
     await sleep(900);
-    check("landing a second tap brings the month back", (await figure(t.page)) === "3.971.000");
+    check("landing a second tap brings the month back", (await figure(t.page)) === cost[0]);
     await t.page.locator(".go").click();
     await t.page.waitForURL("**/auth/register");
     check("landing Create account opens out of its button", (await t.page.evaluate(() => window.__transitions)) === 1);
@@ -80,7 +87,7 @@ async function main() {
     await sleep(600);
     await day(u.page, 1).click();
     await sleep(900);
-    check("landing a tap while it plays ends the play", (await u.page.locator(".calendar.playing").count()) === 0 && (await figure(u.page)) === "385.000", (await caption(u.page)) + ", " + (await figure(u.page)));
+    check("landing a tap while it plays ends the play", (await u.page.locator(".calendar.playing").count()) === 0 && (await figure(u.page)) === (await costs(u.page))[1], (await caption(u.page)) + ", " + (await figure(u.page)));
     await u.context.setOffline(true);
     await u.page.locator(".toast").first().waitFor();
     await sleep(300);
@@ -91,7 +98,8 @@ async function main() {
     const v = await open("/", { until: "load" });
     await v.page.locator(".calendar.ready").waitFor();
     await sleep(300);
-    check("landing with reduced motion the month is there at once", (await v.page.locator(".calendar.playing").count()) === 0 && (await figure(v.page)) === "3.971.000");
+    check("landing with reduced motion the month is there at once", (await v.page.locator(".calendar.playing").count()) === 0 && (await figure(v.page)) === (await costs(v.page))[0]);
+    check("landing has other amounts on another visit", (await costs(v.page))[0] !== cost[0], cost[0] + ", then " + (await costs(v.page))[0]);
     await v.page.locator(".go").click();
     await v.page.waitForURL("**/auth/register");
     check("landing with reduced motion the page just changes", (await v.page.evaluate(() => window.__transitions)) === 0);
