@@ -59,7 +59,6 @@ Three environment variables override the defaults:
 | `categories.cjs` | Month requests the category list once on mount (online), besides the expense categories it reads ahead for Budgets; offline, the categories request is aborted and "+" still lists the expense categories; a transaction added offline syncs with the chosen `category_id` | `ALL OK: true` |
 | `flaky.cjs` | Add form and queue on a flaky connection (Playwright fake clock, so the 15s timeouts and the retry backoff are skipped): network failure, hung request, 503 and an unrefreshable session (given up on after 5s, also on a page that has been open for a while) are queued as "network" and retried by the timer with the same Idempotency-Key, with a 30s step after a second 503; a stalled retry is cut off after 15s; a 400 removes the row and queues nothing; a 500 is not retried and a visibility change sends nothing; a queued row stays listed with "Not synced" (no edit or delete) across a client-side navigation while offline and becomes one server row after a sync; Settings "Sync now" while unreachable shows the retry warning; a list read that fails during a retry keeps the rows on screen and in the stored month | `ALL OK: true` |
 | `toast.cjs <outDir>` | Toast placement at 390 (8px above the nav, equal side gaps, height, no overflow at 280 and 390), signed out on `/auth/login` (16px above the bottom) and at 1440 (24px from the right and bottom edges); timing (1.2s present, 1.8s gone; error 6s present, 8.8s gone; action toast 6s present); one toast at a time; tap dismisses in under 300ms and the action runs its callback; the Z line (part drawn at 200ms, hidden and bar shrinking at 600ms); reduced motion (no pen animation, toast still appears and leaves); an online add logs no toast and the new row animates; screenshots in `<outDir>` | `ALL OK: true` (2026-11-13) |
-| `welcome.cjs <outDir>` | Welcome modal (profile with `onboarding_completed: false`, set only in this script) at 280x653, 320x568, 360x740, 390x844, 667x375 and 1440x900, each of the 4 steps: no horizontal overflow, Skip, Back and Next at least 44px tall, inside the viewport and not overlapping, no clipped text, sheet inside the viewport. "Get started" closes it and writes `onboarding_completed: true`; Skip closes it too. Screenshots in `<outDir>` | `ALL OK: true` (2026-11-13). At 280 "Get started" wraps to two lines, accepted |
 | `sheet.cjs <out.png> <maxHeight> <img...>` | Utility: tiles screenshots side by side into one image | writes the image |
 
 ## Toast checks
@@ -77,8 +76,7 @@ would satisfy it. `flaky.cjs` keeps its own equivalent log (`window.__toastLog`)
 `form.cjs` starts with a copy of everything in `shoot.cjs` above its checks
 (browser setup, fixtures, mocks and the toast recorder), then adds the form
 check after the `// ---- form check` marker. `nav`, `order`,
-`revisit`, `active`, `info`, `logout`, `sync`, `categories`, `flaky`, `toast`,
-`welcome`, `edit`, `add`, `budgets`, `reports`, `settings`, `month`, `auth` and `error` read
+`revisit`, `active`, `info`, `logout`, `sync`, `categories`, `flaky`, `toast`, `edit`, `add`, `budgets`, `reports`, `settings`, `month`, `auth` and `error` read
 `form.cjs`, keep everything above that marker, and `eval` it with their own check appended. `update.cjs`
 takes only the fixtures and mocks from it, once for every address it uses. The
 toast log helpers (`toastMark`, `toastLogged`, `toastLoggedCount`) live above

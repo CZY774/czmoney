@@ -13,7 +13,6 @@
   } from "$lib/services/sync";
   import Toast from "$lib/components/Toast.svelte";
   import TopNav from "$lib/components/TopNav.svelte";
-  import WelcomeModal from "$lib/components/WelcomeModal.svelte";
   import { startIdleTimer, stopIdleTimer } from "$lib/utils/idle-logout";
   import {
     preloadCriticalData,
@@ -35,7 +34,6 @@
   let loading = true;
   let syncStatus = { pending: 0, lastSync: null };
   let isOffline = false;
-  let showWelcomeModal = false;
   let syncStatusInterval: ReturnType<typeof setInterval> | null = null;
   let appVersionInterval: ReturnType<typeof setInterval> | null = null;
   let cleanupVisibilityChange: (() => void) | null = null;
@@ -226,9 +224,6 @@
         // Reopening online with a queue sends it without waiting for an online event
         void autoSync();
 
-        // Check onboarding status
-        await checkOnboardingStatus();
-
         // Check for updates every 5 minutes
         checkAppVersion();
         appVersionInterval = setInterval(checkAppVersion, 5 * 60 * 1000);
@@ -257,52 +252,6 @@
       stopIdleTimer();
     };
   });
-
-  async function checkOnboardingStatus() {
-    if (!user) return;
-
-    // Small delay to ensure profile is created by trigger
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    try {
-      const { data: profile, error } = await supabase
-        .from("profiles")
-        .select("onboarding_completed")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (error) {
-        console.error("Profile fetch error:", error);
-        return;
-      }
-
-      // Show modal if profile doesn't exist or onboarding not completed
-      if (!profile || profile.onboarding_completed !== true) {
-        showWelcomeModal = true;
-      }
-    } catch (error) {
-      console.error("Failed to check onboarding status:", error);
-    }
-  }
-
-  async function completeOnboarding() {
-    if (!user) return;
-
-    try {
-      const { error } = await supabase
-        .from("profiles")
-        .upsert(
-          { id: user.id, onboarding_completed: true },
-          { onConflict: "id" },
-        );
-
-      if (error) {
-        console.error("Failed to update onboarding:", error);
-      }
-    } catch (error) {
-      console.error("Failed to update onboarding status:", error);
-    }
-  }
 
   async function checkAppVersion() {
     const { hasUpdate } = await checkForUpdates();
@@ -507,12 +456,6 @@
     >
       <slot />
     </main>
-
-    <WelcomeModal
-      bind:open={showWelcomeModal}
-      on:complete={completeOnboarding}
-      on:skip={completeOnboarding}
-    />
   {:else}
     <slot />
   {/if}
