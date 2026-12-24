@@ -197,6 +197,7 @@ async function syncOne(key: string): Promise<Outcome> {
     if (response.ok) {
       await storeSent(pending, response);
       await del(key);
+      await set("lastSync", Date.now());
       return "synced";
     }
 
@@ -299,10 +300,17 @@ export async function retryPendingTransaction(id: string): Promise<boolean> {
   return outcome === "synced";
 }
 
-// Removes one queued item without sending it
+// Removes one queued item without sending it. The function it returns puts the
+// item back, with the same idempotency key.
 export async function discardPendingTransaction(id: string) {
+  const item = await get<PendingTransaction>(id);
   await del(id);
   notifyQueueChanged();
+  return async () => {
+    if (!item) return;
+    await set(id, item);
+    notifyQueueChanged();
+  };
 }
 
 // Get sync status
