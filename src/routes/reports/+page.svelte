@@ -335,7 +335,7 @@
   /** The month a summary is being written for */
   let writing = "";
 
-  function keepSummary(key: string, next: Summary) {
+  function keepSummary(key: string, next: Summary | null) {
     if (user) writePageCache(user.id, `reports-ai:${key}`, next);
     if (month === key) summary = next;
   }
@@ -343,7 +343,7 @@
   async function loadSummary() {
     if (!user) return;
     const wanted = month;
-    const stored = await readPageCache<Summary>(
+    const stored = await readPageCache<Summary | null>(
       user.id,
       `reports-ai:${wanted}`,
     );
@@ -369,11 +369,16 @@
       const data = await response.json();
       // A new one is being written
       if (writing === wanted) return;
-      keepSummary(wanted, {
-        summary: data.summary,
-        generatedAt: data.generated_at,
-        isStale: data.is_stale || false,
-      });
+      keepSummary(
+        wanted,
+        data.summary
+          ? {
+              summary: data.summary,
+              generatedAt: data.generated_at,
+              isStale: data.is_stale || false,
+            }
+          : null,
+      );
     } catch (error) {
       console.error("Failed to load AI summary:", error);
     } finally {
@@ -393,7 +398,7 @@
           Authorization: `Bearer ${token}`,
         },
         // 3 months of context
-        body: JSON.stringify({ month: wanted, lookback: 3, refresh: true }),
+        body: JSON.stringify({ month: wanted, lookback: 3 }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -529,7 +534,7 @@
       // What this device kept of every section, so they all show at once. The
       // targets and insights read theirs from memory when they appear.
       await Promise.all([
-        readPageCache<Summary>(signedIn.id, `reports-ai:${month}`).then(
+        readPageCache<Summary | null>(signedIn.id, `reports-ai:${month}`).then(
           (stored) => (summary = stored),
         ),
         readPageCache(signedIn.id, "insights"),

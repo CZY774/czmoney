@@ -47,7 +47,7 @@ This repository is intentionally documented conservatively. Do not claim financi
 - This is a personal finance tracker, not financial advice.
 - The database schema is managed outside this repository. Keep `src/lib/types/database.ts` synchronized with the actual Supabase schema.
 - Some client-side flows call Supabase directly and rely on Row Level Security. Server API hardening does not cover every user action.
-- The AI summary is not regenerated on its own. When a transaction in the months it covers is added, edited or removed, or its category is renamed, Reports marks the summary as stale and you refresh it.
+- An AI summary is only written when you ask for it, one month at a time. When a transaction in the months it covers is added, edited or removed, or its category is renamed, Reports marks the summary as stale and you refresh it.
 - Offline support is limited to cached views and queued transaction create/update actions. Initial authentication, fresh data loading, and deleting a transaction require internet access. Signing out without a connection ends the session on this device only; the server is not told.
 - If the access token has expired on a weak signal, a save waits up to 5 seconds for a new one before it is queued.
 - There is no `npm test`. `tests/harness/` holds Playwright scripts that are run by hand against the dev server with Supabase and `/api` mocked. `playwright-core` is a dev dependency; the headless browser it launches is installed separately, see `tests/harness/README.md`.
@@ -93,7 +93,7 @@ Four database objects sit outside the base schema, and the app runs without them
 - `public.expense_total(p_from date, p_to date) returns numeric`: the sum of the signed-in user's expenses between two dates, inclusive. Declare it `security invoker`, so row level security on `transactions` still applies, and grant execute to `authenticated`. "Expense this year" and the 4% rule line call it.
 - `investment_snapshots`: `user_id` (default `auth.uid()`), `as_of` date, `amount` numeric of at least 0, unique on `(user_id, as_of)`, with row level security and select, insert, update and delete policies limited to the row's owner. Settings saves snapshots into it, and the 4% rule line reads the latest one.
 - `categories.archived`: boolean, not null, default `false`. The add form hides archived categories, and editing a transaction keeps its archived category selectable. The column is optional: without it every category shows.
-- `ai_summaries.data_hash`: text, nullable. The AI summary endpoint stores a hash of the transactions a summary used, and Reports shows the summary as stale when the hash no longer matches. Summaries saved before the column existed show as stale until refreshed. Add the column before deploying: without it, saving a summary fails, so every visit to Reports calls Gemini again.
+- `ai_summaries.data_hash`: text, nullable. The AI summary endpoint stores a hash of the transactions a summary used, and Reports shows the summary as stale when the hash no longer matches. Summaries saved before the column existed show as stale until refreshed. Add the column before deploying: without it, saving a summary fails, so it is gone at the next visit.
 
 Without `expense_total` or `investment_snapshots`, Reports hides the lines that depend on them and the rest of the page works.
 

@@ -18,23 +18,22 @@ async function handleRequest(request: Request, url: URL) {
     const { error, user } = await authenticate(request);
     if (error) return error;
 
+    // GET reads the saved summary, only POST asks Gemini for one
+    const write = request.method === "POST";
     const geminiKey = process.env.GEMINI_API_KEY;
-    if (!geminiKey) {
+    if (write && !geminiKey) {
       throw new AppError("AI service temporarily unavailable", 503);
     }
 
     const supabase = getSupabaseClient();
-    const genAI = new GoogleGenAI({ apiKey: geminiKey });
 
     let month = url.searchParams.get("month");
     let lookback = parseInt(url.searchParams.get("lookback") || "3");
-    let forceRefresh = url.searchParams.get("refresh") === "true";
 
-    if (!month && request.method === "POST") {
+    if (!month && write) {
       const body = await request.json();
       month = body.month;
       lookback = body.lookback || 3;
-      forceRefresh = body.refresh || false;
     }
 
     if (!month) {
@@ -66,7 +65,7 @@ async function handleRequest(request: Request, url: URL) {
       t.txn_date.startsWith(month),
     ).length;
 
-    if (!forceRefresh) {
+    if (!write) {
       const { data: cached } = await supabase
         .from("ai_summaries")
         .select("*")
@@ -84,6 +83,7 @@ async function handleRequest(request: Request, url: URL) {
           cached_count: cached.transaction_count,
         });
       }
+      return json({ summary: null, transaction_count: currentCount });
     }
 
     const summaryData = buildSummaryData(month, lookback, txns);
@@ -96,12 +96,12 @@ async function handleRequest(request: Request, url: URL) {
       });
     }
 
-    // Counted only when Gemini is called; reading a saved summary is free
     const { success } = await checkAIRateLimit(user!.id);
     if (!success) {
       throw new AppError("Rate limit exceeded. Try again later.", 429);
     }
 
+    const genAI = new GoogleGenAI({ apiKey: geminiKey });
     const response = await genAI.models.generateContent({
       model: "gemini-2.5-flash",
       contents: `DATA:\n${JSON.stringify(summaryData, null, 2)}`,

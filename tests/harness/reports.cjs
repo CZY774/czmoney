@@ -32,6 +32,8 @@ async function open(browser, { width = 390, height = 844, reduced = true, year =
       return server.fail ? json(route, { error: "Too many summaries" }, 429) : json(route, { summary: "Written again.", generated_at: now.toISOString() });
     }
     server.summaries.push(new URL(route.request().url()).searchParams.get("month"));
+    // Only this month has a saved one
+    if (server.summaries.at(-1) !== thisMonth && !server.summary) return json(route, { summary: null, transaction_count: 9 });
     return server.summary ? json(route, server.summary) : route.fallback();
   });
   if (rows.length) await context.route((url) => url.pathname === "/rest/v1/transactions", (route) => (route.request().method() === "GET" ? json(route, rows) : route.fallback()));
@@ -82,6 +84,7 @@ async function choosing(browser) {
   await t.letter(march).click();
   await sleep(700);
   check("a tap chooses a month without asking for the year again", (await t.title()) === "March " + march.slice(0, 4) && (await t.figure()) === "Rp " + digits(spentIn(march)) && t.server.years.length === 1 && t.server.summaries.join() === march, (await t.title()) + ", " + (await t.figure()) + ", summaries " + t.server.summaries);
+  check("a month without a summary offers to write one and does not do it by itself", (await t.page.getByRole("button", { name: "Generate" }).isVisible()) && (await t.page.getByText("A few sentences about where March went").isVisible()) && t.server.written === 0);
   check("a month that cost more than it brought in says so", (await t.say()).startsWith("March cost Rp " + digits(spentIn(march) - 15750000) + " more than its Rp 15.750.000 income."), await t.say());
   check("a past month has no Insights and no Targets", (await t.page.getByText("Transport is steady").count()) === 0 && (await t.page.getByText("4% rule target").count()) === 0);
 
