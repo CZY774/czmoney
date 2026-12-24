@@ -1,4 +1,5 @@
-// Revisit check: each page shows cached data at once while Supabase and /api are slow (2000ms).
+// Revisit check: each page shows cached data at once while Supabase and /api are slow (2000ms),
+// also after the app was closed and opened again, and its height stays the same when the answers arrive.
 const src = require("fs").readFileSync(__dirname + "/form.cjs", "utf8").split("// ---- form check")[0];
 eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + `
 (async () => {
@@ -53,6 +54,37 @@ eval(src.replace('const outDir = process.argv[2];', 'const outDir = "out3";') + 
   await page.waitForTimeout(2500);
   const value = await input.inputValue();
   console.log("Settings typed name kept:", value === "Typed by test", "| value:", JSON.stringify(value));
+  await page.close();
+
+  // 5. The app closed and opened again on each page
+  const opened = { "/budgets": "Food & Drink", "/reports": "AI summary", "/settings": "Invested assets" };
+  const sizes = [[390, 844], [1440, 900]];
+  await Promise.all(sizes.flatMap(([width, height]) => Object.entries(opened).map(async ([path, word]) => {
+    const again = await context.newPage();
+    await again.setViewportSize({ width, height });
+    await again.addInitScript((word) => {
+      const seen = (window.__seen = { waited: false, heights: [] });
+      const look = () => {
+        const main = document.querySelector("main");
+        if (main) {
+          // The donut has a placeholder of its own size until the chart library is there
+          seen.waited ||= /^Loading$/m.test(main.innerText) || [...main.querySelectorAll(".animate-pulse")].some((el) => !el.textContent.includes("Loading chart"));
+          const last = seen.heights.at(-1);
+          if (main.textContent.toLowerCase().includes(word.toLowerCase()) && (!last || Math.abs(main.scrollHeight - last[1]) > 2)) seen.heights.push([Math.round(performance.now()), main.scrollHeight]);
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, word);
+    await again.goto(BASE + path);
+    await again.waitForFunction(() => window.__seen.heights.length > 0, null, { timeout: 20000 });
+    await again.waitForTimeout(5000);
+    const seen = await again.evaluate(() => window.__seen);
+    const ok = !seen.waited && seen.heights.length === 1;
+    results.push(ok);
+    console.log("opened again", path.padEnd(9), "at", width, "| Loading or skeleton:", seen.waited, "| [ms, height]:", JSON.stringify(seen.heights), "|", ok ? "OK" : "FAIL");
+    await again.close();
+  })));
   await browser.close();
   console.log("ALL OK:", results.every(Boolean) && value === "Typed by test");
 })();`);

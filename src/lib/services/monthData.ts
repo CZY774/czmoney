@@ -1,5 +1,6 @@
 import { del, get, keys, set } from "idb-keyval";
 import { supabase } from "$lib/services/supabase";
+import { clearPageCache } from "$lib/stores/pageCache";
 import { monthEndDateString } from "$lib/utils/localDate";
 
 // One month of transactions, per user, kept in memory for instant revisits and
@@ -129,10 +130,11 @@ export async function removeSavedRow(id: string) {
 export async function clearStoredMonths() {
   session++;
   memory.clear();
+  clearPageCache();
   try {
-    // cached_*: from before months were stored per user
+    // targets:* and cached_*: written by earlier versions of the app
     for (const key of await keys()) {
-      if (/^(month:|targets:|cached_)/.test(String(key))) await del(key);
+      if (/^(month:|page:|targets:|cached_)/.test(String(key))) await del(key);
     }
   } catch {
     // Storage unavailable: nothing was stored

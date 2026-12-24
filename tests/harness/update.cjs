@@ -157,8 +157,8 @@ async function phone(browser, port, size = {}) {
   self.shows = (text, timeout = 6000) => self.page.getByText(text, { exact: false }).first().waitFor({ timeout }).then(() => true, () => false);
   self.path = () => self.page.url().replace(proxy.base, "");
   self.signedIn = () => self.page.evaluate((k) => !!localStorage.getItem(k), STORAGE_KEY);
-  // Months and targets kept on this device
-  self.kept = () => self.page.evaluate(() => new Promise((r) => { const q = indexedDB.open("keyval-store"); q.onsuccess = () => { const g = q.result.transaction("keyval").objectStore("keyval").getAllKeys(); g.onsuccess = () => r(g.result.filter((k) => /^(month:|targets:)/.test(String(k))).length); }; }));
+  // Months and other data of the account kept on this device
+  self.kept = () => self.page.evaluate(() => new Promise((r) => { const q = indexedDB.open("keyval-store"); q.onsuccess = () => { const g = q.result.transaction("keyval").objectStore("keyval").getAllKeys(); g.onsuccess = () => r(g.result.filter((k) => /^(month:|page:|targets:)/.test(String(k))).length); }; }));
   // After signing out: on Sign in, with nothing left, and still so when opened again
   self.isOut = async (label, extra = "") => {
     const login = await arrives(self, "/auth/login");
@@ -211,7 +211,9 @@ async function offline(browser) {
   check("offline: still signed in after supabase-js reported no session", (await p.figure(1000)) === figure && (await p.signedIn()));
 
   await p.open("/reports");
-  check("offline: Reports says the month could not be loaded", (await p.shows("Couldn't load this month")) && p.path() === "/reports", p.path());
+  check("offline: Reports shows the month that Month kept on this device", (await p.shows("Expense by category")) && (await p.page.getByText("Couldn't load").count()) === 0 && p.path() === "/reports", p.path());
+  await p.page.locator("#month-select").fill("2020-01");
+  check("offline: Reports says that a month it does not have could not be loaded", await p.shows("Couldn't load this month"));
   await p.open("/settings");
   check("offline: Settings says so and shows no empty profile form", (await p.shows("Couldn't load your profile")) && (await p.shows("Couldn't load your snapshots")) && (await p.page.locator("#full-name").count()) === 0 && (await p.page.getByText("No snapshots yet").count()) === 0, p.path());
 
@@ -234,6 +236,44 @@ async function offline(browser) {
   await sleep(1000);
   check("back online: the saved transaction is sent once", p.net.posts === 1, "posts=" + p.net.posts + " after " + (Date.now() - back) + " ms");
   check("back online: the header no longer says Offline", await p.header(false));
+  await p.close();
+}
+
+// Budgets, Reports and Settings opened once with a connection
+async function pagesKept(browser) {
+  const p = await phone(browser, 4183);
+  await p.signIn();
+  for (const path of ["/budgets", "/reports", "/settings"]) {
+    await p.open(path);
+    await p.page.waitForLoadState("networkidle");
+    await sleep(500);
+  }
+  await p.offline(true);
+  const whole = async (path, ...texts) => {
+    await p.open(path);
+    const shown = [];
+    for (const text of texts) shown.push(await p.shows(text));
+    check("offline, opened before: " + path + " shows what this device kept", shown.every(Boolean) && (await p.page.getByText("Couldn't load").count()) === 0, JSON.stringify(shown));
+  };
+  await whole("/budgets", "Current budgets");
+  await whole("/reports", "Savings target", "Transport is steady", "Pengeluaran bulan ini", "Category trends");
+  await whole("/settings", "Invested assets");
+  check("offline, opened before: Settings has the name in its form", (await p.page.locator("#full-name").inputValue()).startsWith("Pengguna Uji"));
+
+  // The answer of the server arrives after signing out
+  await p.offline(false);
+  let answered = 0;
+  await p.context.route((url) => url.pathname === "/rest/v1/budgets", async (r) => { await sleep(3000); await r.fallback().catch(() => {}); answered++; });
+  await p.open("/budgets");
+  await p.shows("Current budgets");
+  await p.page.locator('a[aria-label="Settings"]').first().click();
+  const before = await p.kept();
+  await p.page.getByRole("button", { name: "Log out", exact: true }).click();
+  await arrives(p, "/auth/login");
+  await sleep(4000);
+  const after = await p.kept();
+  check("an answer that arrives after Log out is not kept", before > 0 && answered > 0 && after === 0, "kept " + before + " > " + after + ", answers " + answered);
+  await p.isOut("Log out removes what the pages kept");
   await p.close();
 }
 
@@ -322,7 +362,7 @@ async function idleOffline(browser) {
 async function main() {
   // Nothing may reach the real Supabase, also when a mock is missing
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXE || undefined, args: ["--host-resolver-rules=MAP *.supabase.co ~NOTFOUND"] });
-  const cases = { updates, signedOut, offline, silent, slowServer, rejected, logOutOffline, logOutSilent, idleOffline };
+  const cases = { updates, signedOut, offline, pagesKept, silent, slowServer, rejected, logOutOffline, logOutSilent, idleOffline };
   await Promise.all(Object.entries(cases).map(([name, run]) => run(browser).catch((e) => check(name + " stopped", false, e.message.split("\n")[0]))));
   await browser.close();
   console.log("pageerrors:", JSON.stringify(errors));

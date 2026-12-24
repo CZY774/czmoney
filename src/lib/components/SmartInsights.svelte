@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
-  import { localDateString } from "$lib/utils/localDate";
-  import { readPageCache, writePageCache } from "$lib/stores/pageCache";
+  import { getAccessToken } from "$lib/services/supabase";
+  import { localDateString, localMonthString } from "$lib/utils/localDate";
+  import { peekPageCache, writePageCache } from "$lib/stores/pageCache";
+
+  export let userId: string;
 
   interface Insight {
     type: string;
@@ -12,8 +14,15 @@
     data: Record<string, unknown>;
   }
 
-  let insights: Insight[] = [];
-  let loading = true;
+  // The last ones of this month, which Reports has read from this device. They
+  // show until the server answers.
+  const stored = peekPageCache<{ month: string; insights: Insight[] }>(
+    userId,
+    "insights",
+  );
+  const known = stored?.month === localMonthString() ? stored.insights : null;
+  let insights: Insight[] = known ?? [];
+  let loading = !known;
 
   // Severity is carried by shape and label. Color only reinforces it.
   const severityMeta = {
@@ -35,15 +44,6 @@
 
   async function loadInsights() {
     try {
-      const user = await getSignedInUser();
-
-      const cacheKey = `insights:${user?.id}:${localDateString()}`;
-      const cached = readPageCache<Insight[]>(cacheKey);
-      if (cached) {
-        insights = [...cached];
-        loading = false;
-      }
-
       const { token } = await getAccessToken();
       if (!token) return;
 
@@ -56,7 +56,10 @@
       if (response.ok) {
         const result = await response.json();
         insights = result.insights || [];
-        writePageCache(cacheKey, [...insights]);
+        writePageCache(userId, "insights", {
+          month: localMonthString(),
+          insights,
+        });
       }
     } catch (error) {
       console.error("Failed to load insights:", error);

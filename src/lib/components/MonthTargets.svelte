@@ -1,17 +1,19 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { get, set } from "idb-keyval";
   import { resolve } from "$app/paths";
-  import { supabase, getSignedInUser } from "$lib/services/supabase";
+  import { supabase } from "$lib/services/supabase";
   import {
     dayTotals,
     fetchMonth,
     mergeMonth,
-    readMonth,
+    peekMonth,
     type MonthRow,
   } from "$lib/services/monthData";
   import { listPendingTransactions } from "$lib/services/sync";
+  import { peekPageCache, writePageCache } from "$lib/stores/pageCache";
   import { localDateString, localMonthString } from "$lib/utils/localDate";
+
+  export let userId: string;
 
   // This month against the targets from Settings, expense this year, and the 4%
   // rule. Loads its own numbers and keeps the last ones for offline visits.
@@ -35,10 +37,16 @@
   ).getDate();
   const pacePct = (dayOfMonth / daysInMonth) * 100;
 
-  let balance: { income: number; expense: number; total: number } | null = null;
-  let profile: Figures["profile"] = { monthly_income: 0, savings_target: 0 };
-  let ytd: Figures["ytd"] = null;
-  let fourPercent: Figures["fourPercent"] = null;
+  // Reports has read what this device kept, so the section is there at once
+  let balance = balanceOf(peekMonth(userId, month), []);
+  let { profile, ytd, fourPercent } = peekPageCache<Figures>(
+    userId,
+    "targets",
+  ) ?? {
+    profile: { monthly_income: 0, savings_target: 0 },
+    ytd: null,
+    fourPercent: null,
+  };
   // Explanation notes; each toggles on its own
   let showYtdNote = false;
   let showFourPercentNote = false;
@@ -71,29 +79,23 @@
     return () => window.removeEventListener("transactionUpdated", reload);
   });
 
-  async function showBalance(userId: string, rows: MonthRow[] | null) {
-    if (!rows) return;
-    const queue = await listPendingTransactions();
+  function balanceOf(
+    rows: MonthRow[] | null | undefined,
+    queue: Awaited<ReturnType<typeof listPendingTransactions>>,
+  ) {
+    if (!rows) return null;
     const days = dayTotals(month, mergeMonth(month, userId, rows, queue, []));
     const income = days.reduce((sum, d) => sum + d.income, 0);
     const expense = days.reduce((sum, d) => sum + d.spent, 0);
-    balance = { income, expense, total: income - expense };
+    return { income, expense, total: income - expense };
+  }
+
+  async function showBalance(rows: MonthRow[] | null | undefined) {
+    if (rows) balance = balanceOf(rows, await listPendingTransactions());
   }
 
   async function load() {
-    const userId = (await getSignedInUser())?.id;
-    if (!userId) return;
-    const key = `targets:${userId}`;
-
-    if (!balance) {
-      await showBalance(userId, (await readMonth(userId, month)) ?? null);
-      try {
-        const stored = await get<Figures>(key);
-        if (stored) ({ profile, ytd, fourPercent } = stored);
-      } catch {
-        // Storage unavailable: wait for the network
-      }
-    }
+    await showBalance(peekMonth(userId, month));
     if (!navigator.onLine) return;
 
     const [year, monthIndex, date] = [
@@ -131,7 +133,7 @@
           .maybeSingle(),
       ]);
 
-    await showBalance(userId, rows);
+    await showBalance(rows);
     if (profileResult.data) profile = profileResult.data;
 
     // Missing RPC (SQL not run yet) hides the line instead of breaking the page
@@ -159,11 +161,7 @@
     }
 
     if (profileResult.error || ytdNow.error || lastYear.error) return;
-    try {
-      await set(key, { profile, ytd, fourPercent } satisfies Figures);
-    } catch {
-      // Storage unavailable: the figures still show for this visit
-    }
+    writePageCache<Figures>(userId, "targets", { profile, ytd, fourPercent });
   }
 
   function formatFigure(amount: number) {

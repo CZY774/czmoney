@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import {
-    supabase,
-    getAccessToken,
-    getSignedInUser,
-  } from "$lib/services/supabase";
+  import { getAccessToken, getSignedInUser } from "$lib/services/supabase";
   import { realtimeManager } from "$lib/services/realtimeManager";
+  import {
+    fetchMonth,
+    readMonth,
+    type MonthRow,
+  } from "$lib/services/monthData";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "$lib/stores/toast";
@@ -29,7 +30,7 @@
     income: number;
     expense: number;
     balance: number;
-    transactions: Array<Record<string, unknown>>;
+    transactions: MonthRow[];
   } = { income: 0, expense: 0, balance: 0, transactions: [] };
   let categoryData: Array<{ name: string; amount: number }> = [];
   let aiSummary = "";
@@ -41,12 +42,19 @@
   // zeros for a month it does not know
   let monthLoaded = false;
   let generatingAI = false;
+  let generatingMonth = "";
   let unsubscribe: (() => void) | null = null;
 
   let selectedPeriod: 3 | 6 | 12 = 3;
   type TrendData = {
     months: string[];
     categories: Array<{ name: string; color: string; amounts: number[] }>;
+  };
+  type StoredTrend = { month: string; data: TrendData };
+  type StoredSummary = {
+    summary: string;
+    generatedAt: string | null;
+    isStale: boolean;
   };
   let trendData: TrendData | null = null;
   // 12 months from the API, loaded once. The 3 and 6 month views are slices of it.
@@ -165,19 +173,31 @@
         return;
       }
 
-      loading = false; // Hide initial loader immediately
-
       // Mark reports as visited for onboarding checklist
       localStorage.setItem("visited_reports", "true");
 
       window.addEventListener("online", reload);
 
-      // Load main data first (fast)
-      await Promise.all([loadMonthlyData(), fetchCategoryTrends()]);
+      // What this device kept of every section, so they all show at once. The
+      // targets and insights read theirs from memory when they appear.
+      const [rows, trend] = await Promise.all([
+        readMonth(user.id, selectedMonth),
+        readPageCache<StoredTrend>(user.id, "reports-trend"),
+        showStoredSummary(),
+        readPageCache(user.id, "insights"),
+        readPageCache(user.id, "targets"),
+      ]);
       if (disposed) return;
+      if (trend?.month === localMonthString()) yearTrend = trend.data;
+      if (rows) showMonth(rows);
+      loading = false;
 
-      // Load AI summary in background (slow, don't block UI)
-      loadAISummary();
+      await Promise.all([
+        loadMonthlyData(),
+        fetchCategoryTrends(),
+        loadAISummary(),
+      ]);
+      if (disposed) return;
 
       window.addEventListener("transactionUpdated", loadMonthlyData);
 
@@ -207,94 +227,84 @@
     void loadAISummary();
   }
 
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+
+  function showMonth(transactions: MonthRow[]) {
+    // Already on the page: the donut would draw itself again
+    if (monthLoaded && same(transactions, monthlyData.transactions)) return;
+    const totalOf = (type: string) =>
+      transactions
+        .filter((t) => t.type === type)
+        .reduce((sum, t) => sum + t.amount, 0);
+    const income = totalOf("income");
+    const expense = totalOf("expense");
+    monthlyData = { income, expense, balance: income - expense, transactions };
+
+    const categoryTotals: { [key: string]: number } = {};
+    for (const t of transactions) {
+      if (t.type !== "expense") continue;
+      const name = t.categories?.name || UNCATEGORIZED_LABEL;
+      categoryTotals[name] = (categoryTotals[name] || 0) + t.amount;
+    }
+    categoryData = Object.entries(categoryTotals)
+      .map(([name, amount]) => ({ name, amount }))
+      .sort((a, b) => b.amount - a.amount);
+
+    monthLoaded = true;
+    dataLoading = false;
+  }
+
+  // The months are the ones the Month page keeps on this device
   async function loadMonthlyData() {
     if (!user) return;
     const requestedMonth = selectedMonth;
-    const monthKey = `reports-month:${user.id}:${requestedMonth}`;
-    const cachedMonth = readPageCache<{
-      monthlyData: typeof monthlyData;
-      categoryData: typeof categoryData;
-    }>(monthKey);
-    if (cachedMonth) {
-      monthlyData = { ...cachedMonth.monthlyData };
-      categoryData = [...cachedMonth.categoryData];
-      dataLoading = false;
+    const stored = await readMonth(user.id, requestedMonth);
+    if (selectedMonth !== requestedMonth) return;
+    if (stored) {
+      showMonth(stored);
     } else {
       monthlyData = { income: 0, expense: 0, balance: 0, transactions: [] };
       categoryData = [];
-      dataLoading = true;
+      monthLoaded = false;
+      dataLoading = navigator.onLine;
     }
-    monthLoaded = !!cachedMonth;
-    if (!navigator.onLine) {
-      dataLoading = false;
-      return;
-    }
+    if (!navigator.onLine) return;
 
-    const [year, month] = selectedMonth.split("-");
-    const startDate = `${year}-${month}-01`;
-    // Last day of the month from local dates. toISOString() would shift it back
-    // a day east of UTC and drop the month's last day from the query.
-    const lastDay = new Date(parseInt(year), parseInt(month), 0).getDate();
-    const endDate = `${year}-${month}-${String(lastDay).padStart(2, "0")}`;
-
-    const { data: transactions } = await supabase
-      .from("transactions")
-      .select("*, categories(name)")
-      .eq("user_id", user.id)
-      .gte("txn_date", startDate)
-      .lte("txn_date", endDate)
-      .order("txn_date", { ascending: false });
+    const rows = await fetchMonth(user.id, requestedMonth);
     if (selectedMonth !== requestedMonth) return;
-
-    if (transactions) {
-      monthLoaded = true;
-      monthlyData.transactions = transactions;
-      monthlyData.income = transactions
-        .filter((t) => t.type === "income")
-        .reduce((sum, t) => sum + t.amount, 0);
-
-      monthlyData.expense = transactions
-        .filter((t) => t.type === "expense")
-        .reduce((sum, t) => sum + t.amount, 0);
-
-      monthlyData.balance = monthlyData.income - monthlyData.expense;
-
-      const categoryTotals: { [key: string]: number } = {};
-      transactions
-        .filter((t) => t.type === "expense")
-        .forEach((t) => {
-          const categoryName = t.categories?.name || UNCATEGORIZED_LABEL;
-          categoryTotals[categoryName] =
-            (categoryTotals[categoryName] || 0) + t.amount;
-        });
-
-      categoryData = Object.entries(categoryTotals)
-        .map(([name, amount]) => ({ name, amount }))
-        .sort((a, b) => b.amount - a.amount);
-
-      writePageCache(monthKey, {
-        monthlyData: { ...monthlyData },
-        categoryData: [...categoryData],
-      });
-    }
-
+    if (rows) showMonth(rows);
     dataLoading = false;
+  }
+
+  /** The summary kept on this device, or none, so another month's never stays */
+  async function showStoredSummary() {
+    if (!user) return;
+    const requestedMonth = selectedMonth;
+    const stored = await readPageCache<StoredSummary>(
+      user.id,
+      `reports-ai:${requestedMonth}`,
+    );
+    if (selectedMonth !== requestedMonth) return;
+    aiSummary = stored?.summary ?? "";
+    aiGeneratedAt = stored?.generatedAt ?? null;
+    aiIsStale = stored?.isStale ?? false;
+  }
+
+  function storeSummary(month: string) {
+    if (!user) return;
+    writePageCache<StoredSummary>(user.id, `reports-ai:${month}`, {
+      summary: aiSummary,
+      generatedAt: aiGeneratedAt,
+      isStale: aiIsStale,
+    });
   }
 
   async function loadAISummary() {
     if (!user) return;
-
-    const aiKey = `reports-ai:${user.id}:${selectedMonth}`;
-    const cachedAI = readPageCache<{
-      summary: string;
-      generatedAt: string | null;
-      isStale: boolean;
-    }>(aiKey);
-    if (cachedAI) {
-      aiSummary = cachedAI.summary;
-      aiGeneratedAt = cachedAI.generatedAt;
-      aiIsStale = cachedAI.isStale;
-    }
+    const requestedMonth = selectedMonth;
+    await showStoredSummary();
+    if (!navigator.onLine) return;
 
     try {
       const { token } = await getAccessToken();
@@ -302,7 +312,7 @@
       if (!token) return;
 
       const response = await fetch(
-        `/api/ai-summary?month=${selectedMonth}&lookback=3`,
+        `/api/ai-summary?month=${requestedMonth}&lookback=3`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -312,14 +322,13 @@
 
       if (response.ok) {
         const data = await response.json();
+        // Another month was chosen, or a new summary is being written
+        if (selectedMonth !== requestedMonth) return;
+        if (generatingAI && generatingMonth === requestedMonth) return;
         aiSummary = data.summary;
         aiGeneratedAt = data.generated_at;
         aiIsStale = data.is_stale || false;
-        writePageCache(aiKey, {
-          summary: aiSummary,
-          generatedAt: aiGeneratedAt,
-          isStale: aiIsStale,
-        });
+        storeSummary(requestedMonth);
       }
     } catch (error) {
       console.error("Failed to load AI summary:", error);
@@ -332,7 +341,9 @@
       return;
     }
 
+    const month = selectedMonth;
     generatingAI = true;
+    generatingMonth = month;
     aiSummary = "Analyzing your spending patterns...";
     aiIsStale = false;
 
@@ -346,7 +357,7 @@
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          month: selectedMonth,
+          month,
           lookback: 3, // 3 months of context
           refresh: forceRefresh, // Force new generation
         }),
@@ -354,26 +365,22 @@
 
       if (!response.ok) {
         const error = await response.json();
-        aiSummary = "";
+        if (selectedMonth === month) aiSummary = "";
         toast.error(error.error || "Failed to generate AI summary");
         return;
       }
 
       const data = await response.json();
-      aiSummary = data.summary;
-      aiGeneratedAt = data.generated_at;
-      aiIsStale = false;
-      if (user) {
-        writePageCache(`reports-ai:${user.id}:${selectedMonth}`, {
-          summary: aiSummary,
-          generatedAt: aiGeneratedAt,
-          isStale: aiIsStale,
-        });
+      if (selectedMonth === month) {
+        aiSummary = data.summary;
+        aiGeneratedAt = data.generated_at;
+        aiIsStale = false;
+        storeSummary(month);
       }
       toast.success("AI summary ready");
     } catch (error) {
       console.error("AI summary error:", error);
-      aiSummary = "";
+      if (selectedMonth === month) aiSummary = "";
       toast.error("Failed to generate AI summary. Please try again.");
     } finally {
       generatingAI = false;
@@ -390,10 +397,8 @@
     trendAbortController = new AbortController();
     const signal = trendAbortController.signal;
 
-    const trendKey = `reports-trend:${user?.id}:${localMonthString()}`;
-    const cachedTrend = readPageCache<TrendData>(trendKey);
-    if (cachedTrend) yearTrend = cachedTrend;
-    loadingTrends = !cachedTrend;
+    const month = localMonthString();
+    loadingTrends = !yearTrend;
     if (!navigator.onLine) {
       loadingTrends = false;
       return;
@@ -402,7 +407,7 @@
       const { token } = await getAccessToken();
 
       const res = await fetch(
-        `/api/reports/category-trends?period=12&month=${localMonthString()}`,
+        `/api/reports/category-trends?period=12&month=${month}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -417,8 +422,12 @@
       const result = await res.json();
 
       if (result.success) {
-        yearTrend = result.data;
-        writePageCache(trendKey, result.data);
+        if (!same(result.data, yearTrend)) yearTrend = result.data;
+        if (user)
+          writePageCache<StoredTrend>(user.id, "reports-trend", {
+            month,
+            data: result.data,
+          });
       } else {
         toast.error(result.error || "Failed to load trends");
       }
@@ -535,8 +544,7 @@
 
   async function handleMonthChange() {
     if (!user || loading) return;
-    await loadMonthlyData();
-    loadAISummary();
+    await Promise.all([loadMonthlyData(), loadAISummary()]);
   }
 
   function setPeriod(period: 3 | 6 | 12) {
@@ -590,7 +598,7 @@
   </div>
 
   {#if loading}
-    <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+    <!-- Nothing: reading this device takes a moment, a placeholder would only flash -->
   {:else if dataLoading}
     <div class="grid animate-pulse gap-6" aria-hidden="true">
       <div class="h-24 w-2/3 rounded bg-muted"></div>
@@ -601,8 +609,8 @@
       Couldn't load this month. Check your connection.
     </p>
     <!-- Its figures are kept on this device -->
-    {#if selectedMonth === localMonthString()}
-      <MonthTargets />
+    {#if user && selectedMonth === localMonthString()}
+      <MonthTargets userId={user.id} />
     {/if}
   {:else}
     <!-- Month totals: one line each, the net is the figure that leads -->
@@ -637,9 +645,11 @@
     </section>
 
     <!-- Targets and insights are about today, so they show for this month only -->
-    {#if selectedMonth === localMonthString()}
-      <MonthTargets />
-      <div class="border-t border-border pt-5"><SmartInsights /></div>
+    {#if user && selectedMonth === localMonthString()}
+      <MonthTargets userId={user.id} />
+      <div class="border-t border-border pt-5">
+        <SmartInsights userId={user.id} />
+      </div>
     {/if}
 
     <!-- AI summary -->
@@ -722,7 +732,10 @@
       {#if loadingTrends}
         <div class="h-96 animate-pulse rounded bg-muted"></div>
       {:else if trendChartData}
-        <CategoryTrendsChart data={trendChartData} colors={colorMap} />
+        <!-- The height ApexCharts gives itself once it is drawn -->
+        <div class="min-h-[415px]">
+          <CategoryTrendsChart data={trendChartData} colors={colorMap} />
+        </div>
       {:else}
         <p class="py-10 text-center text-sm text-ink-2">
           No expense data for this period.

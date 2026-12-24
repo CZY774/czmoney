@@ -21,7 +21,9 @@
     alert_threshold: number;
     categories: { name: string };
   }> = [];
+  // Loading shows only when this device has nothing to show in the meantime
   let loading = true;
+  let nothingStored = false;
   // False until the server or the page cache gave an answer, so the page never
   // says "No budgets yet" about budgets it could not load
   let loaded = false;
@@ -44,10 +46,11 @@
         return;
       }
 
-      const cached = readPageCache<{
+      const cached = await readPageCache<{
         categories: typeof categories;
         budgets: typeof budgets;
-      }>(`budgets:${user.id}`);
+      }>(user.id, "budgets");
+      nothingStored = !cached;
       if (cached) {
         categories = [...cached.categories];
         budgets = [...cached.budgets];
@@ -87,7 +90,7 @@
     budgets = budgetsData;
     loaded = true;
 
-    writePageCache(`budgets:${user.id}`, {
+    writePageCache(user.id, "budgets", {
       categories: [...categories],
       budgets: [...budgets],
     });
@@ -165,7 +168,9 @@
   </header>
 
   {#if loading}
-    <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+    {#if nothingStored}
+      <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+    {/if}
   {:else if !loaded}
     <p class="py-16 text-center text-sm text-ink-2">
       Couldn't load your budgets. Check your connection.

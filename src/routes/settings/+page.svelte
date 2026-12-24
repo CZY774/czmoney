@@ -25,7 +25,9 @@
     preferred_currency: "IDR",
   };
   let syncStatus = { pending: 0, lastSync: null };
+  // Loading shows only when this device has nothing to show in the meantime
   let loading = true;
+  let nothingStored = false;
   // False until the server or the page cache gave an answer, so the page never
   // shows an empty form or list for data it could not load
   let profileLoaded = false;
@@ -53,7 +55,7 @@
 
   function saveSettingsCache() {
     if (!user || !profileLoaded || !snapshotsLoaded) return;
-    writePageCache(`settings:${user.id}`, {
+    writePageCache(user.id, "settings", {
       profile: { ...profile },
       snapshots: [...snapshots],
     });
@@ -86,10 +88,16 @@
         return;
       }
 
-      const cached = readPageCache<{
-        profile: typeof profile;
-        snapshots: typeof snapshots;
-      }>(`settings:${user.id}`);
+      // The sync status is on this device too, so both are there at the first paint
+      const [cached] = await Promise.all([
+        readPageCache<{
+          profile: typeof profile;
+          snapshots: typeof snapshots;
+        }>(user.id, "settings"),
+        loadSyncStatus(),
+      ]);
+      if (disposed) return;
+      nothingStored = !cached;
       if (cached) {
         profile = { ...cached.profile };
         profileFromCache = JSON.stringify(profile);
@@ -104,7 +112,7 @@
       window.addEventListener("online", handleOnline);
       window.addEventListener("offline", handleOffline);
 
-      await Promise.all([loadProfile(), loadSyncStatus(), loadSnapshots()]);
+      await Promise.all([loadProfile(), loadSnapshots()]);
       if (disposed) return;
       loading = false;
     }
@@ -368,7 +376,9 @@
   </header>
 
   {#if loading}
-    <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+    {#if nothingStored}
+      <p class="py-16 text-center text-sm text-ink-2">Loading</p>
+    {/if}
   {:else}
     <div class="grid gap-10 md:grid-cols-2 md:gap-x-16">
       <!-- Profile -->
