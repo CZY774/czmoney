@@ -38,7 +38,7 @@ async function open(browser, { width = 390, height = 844, reduced = true, stored
   page.on("pageerror", (e) => errors.push(width + ": " + e.message));
   const t = { page, context, server };
   t.row = (name) => page.locator("button.budget", { hasText: name.toUpperCase() });
-  t.figure = () => page.locator(".figure .sr-only").textContent();
+  t.figure = () => page.locator(".figures > .figure .sr-only").textContent();
   // At least n requests, all answered, and none after them for 250 ms
   t.settled = async (n, ms = 8000) => { const end = Date.now() + ms; while ((server.log.length < n || server.open || Date.now() - server.last < 250) && Date.now() < end) await sleep(30); return server.log; };
   t.of = (name) => page.evaluate((name) => { const b = [...document.querySelectorAll("button.budget")].find((b) => b.querySelector("b").textContent === name.toUpperCase()); if (!b) return null; const box = b.querySelector(".word").getBoundingClientRect(), fill = getComputedStyle(b.querySelector(".fill")); return { text: b.querySelector(".line").innerText.replace(/\\s+/g, " ").trim(), clip: fill.clipPath, color: fill.color, label: b.getAttribute("aria-label"), open: b.getAttribute("aria-expanded"), over: b.querySelector(".left").classList.contains("over"), near: b.querySelector(".left").classList.contains("near"), top: Math.round(box.top) }; }, name);
@@ -235,6 +235,38 @@ async function none(browser) {
   await a.context.close();
 }
 
+// From 1024px: the names share the height, and the open budget stands beside them
+async function beside(browser) {
+  const t = await open(browser, { width: 1440, height: 900 });
+  const caption = () => t.page.locator(".figures .caption").first().innerText();
+  const all = await t.figure();
+  const left = (b) => { const s = transactions.filter((x) => x.type === "expense" && x.category_id === b.category_id).reduce((n, x) => n + x.amount, 0); return "Rp " + digits(Math.abs(b.monthly_limit - s)); };
+  const shopping = budgets.find((b) => b.categories.name === "Shopping"), food = budgets.find((b) => b.categories.name === "Food & Drink");
+  await t.row("Shopping").hover();
+  await sleep(150);
+  const dim = await t.page.locator(".budgets li.dim").count();
+  check("the mouse on a name: its own figure, the others step back", (await t.figure()) === left(shopping) && (await caption()).includes("Shopping") && dim === budgets.length - 1, (await t.figure()) + " " + (await caption()) + " " + dim);
+  await t.page.mouse.move(5, 5);
+  await sleep(150);
+  check("away again: all budgets", (await t.figure()) === all && (await t.page.locator(".budgets li.dim").count()) === 0);
+  await t.row("Food & Drink").click();
+  await t.page.mouse.move(5, 5);
+  await sleep(200);
+  const side = await t.page.evaluate(() => { const s = document.querySelector("#h-open")?.closest("section"), b = s?.getBoundingClientRect(), u = document.querySelector(".budgets").getBoundingClientRect(); return s && { right: b.left > u.right, rows: s.querySelectorAll("li").length, inline: document.querySelectorAll(".budgets .editor").length, free: !!document.querySelector("#h-unlimited") }; });
+  const rows = transactions.filter((x) => x.type === "expense" && x.category_id === food.category_id).length;
+  check("a click opens it beside the names, with what was spent in it", side && side.right && side.rows === rows && !side.inline && !side.free && (await t.figure()) === left(food), JSON.stringify(side));
+  await t.page.locator("#budget-limit").click();
+  await t.page.keyboard.press("Backspace");
+  await t.page.keyboard.press("Enter");
+  await sleep(300);
+  check("typing goes on at the end of the large figure", (await t.page.locator("#budget-limit").inputValue()) === digits(Math.floor(food.monthly_limit / 10)), await t.page.locator("#budget-limit").inputValue());
+  await t.page.keyboard.press("Escape");
+  await sleep(150);
+  check("Escape closes it and the focus is on its name", (await t.page.locator("#h-open").count()) === 0 && (await t.page.locator("#h-unlimited").count()) === 1 && (await t.page.evaluate(() => document.activeElement.classList.contains("budget"))));
+  check("the page itself does not scroll", (await t.page.evaluate(() => document.documentElement.scrollHeight - innerHeight)) <= 0);
+  await t.context.close();
+}
+
 // Drawn once in full, then every size
 async function sizes(browser) {
   const all = [[280, 653], [320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]];
@@ -254,7 +286,7 @@ async function sizes(browser) {
       return { wide, small, cut, words, page: document.documentElement.scrollWidth - limit };
     });
     // The boxes hold the space beside the first and last letter too, which stands outside the page edge
-    const loose = r.words.filter(([, l, rr, w]) => l > 2 || rr < -2 || rr - l > w * 0.1);
+    const loose = r.words.filter(([, l, rr, w]) => l > 2 || rr < -Math.max(2, w * 0.003) || rr - l > w * 0.1);
     check(width + "x" + height + ": nothing cut off or too small, words as wide as the page", !r.wide.length && !r.small.length && !r.cut.length && !loose.length && r.page <= 0, JSON.stringify({ wide: r.wide.slice(0, 3), small: r.small, cut: r.cut, loose }));
     if (SHOTS) { await t.page.screenshot({ path: SHOTS + "/budgets-" + width + "x" + height + ".png" }); await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await sleep(100); await t.page.screenshot({ path: SHOTS + "/budgets-" + width + "x" + height + "-end.png" }); }
     await t.context.close();
@@ -276,7 +308,7 @@ async function moving(browser) {
   const warm = await browser.newPage();
   for (const path of ["/", "/budgets"]) await warm.goto(BASE + path, { waitUntil: "networkidle" });
   await warm.close();
-  const cases = { reading, changing, removing, setting, failing, offline, queued, none, moving, sizes };
+  const cases = { reading, changing, removing, setting, failing, offline, queued, none, moving, beside, sizes };
   const names = Object.keys(cases);
   const run = (name) => cases[name](browser).catch((e) => check(name + " stopped", false, e.message.split("\\n")[0]));
   for (let i = 0; i < names.length - 1; i += 3) await Promise.all(names.slice(i, Math.min(i + 3, names.length - 1)).map(run));

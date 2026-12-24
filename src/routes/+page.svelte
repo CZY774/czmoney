@@ -16,6 +16,7 @@
   import MonthList from "$lib/components/MonthList.svelte";
   import MonthPicker from "$lib/components/MonthPicker.svelte";
   import OnboardingChecklist from "$lib/components/OnboardingChecklist.svelte";
+  import PageFrame from "$lib/components/PageFrame.svelte";
   import TransactionForm from "$lib/components/TransactionForm.svelte";
   import { loadCategories } from "$lib/services/categories";
   import { preparePages } from "$lib/services/pageData";
@@ -656,73 +657,72 @@
     <Landing />
   {/if}
 {:else}
-  <div class="month mx-auto max-w-[1040px] wide:max-w-none">
-    {#if showChecklist}
-      <div class="checklist pb-8" inert={wide && showForm}>
-        <OnboardingChecklist
-          tasks={checklistTasks}
-          on:toggle={handleChecklistToggle}
-          on:dismiss={dismissChecklist}
+  <PageFrame label={monthLabel} covered={wide && showForm} bind:side>
+    <svelte:fragment slot="first">
+      {#if showChecklist}
+        <div class="pb-8 wide:px-[var(--gutter)] wide:pt-5 wide:pb-3">
+          <OnboardingChecklist
+            tasks={checklistTasks}
+            on:toggle={handleChecklistToggle}
+            on:dismiss={dismissChecklist}
+          />
+        </div>
+      {/if}
+    </svelte:fragment>
+
+    <MonthPicker {month} on:pick={({ detail }) => openMonth(detail)} />
+
+    {#if missing}
+      <!-- prettier-ignore -->
+      <p class="max-w-prose py-10 text-ink-2">{monthLabel} is not saved on this device. It shows here once you are online.</p>
+    {:else}
+      <div class="caption">
+        <p>{view.caption}</p>
+        {#if selected && !draft}
+          <button type="button" class="whole" on:click={() => pickDay(0)}
+            >Whole month</button
+          >
+        {/if}
+      </div>
+      <BigFigure
+        class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:h-[clamp(104px,21.5dvh,270px)]"
+        value={reading
+          ? ""
+          : `${view.amount < 0 ? "−" : ""}${digits(Math.abs(view.amount))}`}
+        spoken={reading
+          ? "Loading"
+          : `${view.amount < 0 ? "minus " : ""}Rp ${digits(Math.abs(view.amount))}`}
+        instant={dragging || quiet || !!draft}
+      />
+      <div class="caption mb-3.5">
+        <p>{reading ? "" : view.note}</p>
+        {#if view.income > 0 && !reading}
+          <p class="text-blue-text">+ Rp {digits(view.income)}</p>
+        {/if}
+      </div>
+      <!-- A click on a date leaves the focus in the form beside it -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div
+        class="min-h-0"
+        bind:clientHeight={room}
+        on:mousedown={(e) => draft && e.preventDefault()}
+      >
+        <MonthCalendar
+          bind:this={calendar}
+          {month}
+          {days}
+          selected={draft ? 0 : selected}
+          lit={pointed || (wide ? draftDay || selected : 0)}
+          {todayKey}
+          {growing}
+          height={wide && room ? room - WEEKDAYS : 0}
+          on:pick={(e) => pickDay(e.detail.day, e.detail.dragging)}
+          on:point={(e) => pointInCalendar(e.detail)}
         />
       </div>
     {/if}
 
-    <!-- relative: the calendar measures its place from the top of this section -->
-    <section class="figures relative min-w-0" aria-label={monthLabel}>
-      <MonthPicker {month} on:pick={({ detail }) => openMonth(detail)} />
-
-      {#if missing}
-        <!-- prettier-ignore -->
-        <p class="across max-w-prose py-10 text-ink-2">{monthLabel} is not saved on this device. It shows here once you are online.</p>
-      {:else}
-        <div class="caption">
-          <p>{view.caption}</p>
-          {#if selected && !draft}
-            <button type="button" class="whole" on:click={() => pickDay(0)}
-              >Whole month</button
-            >
-          {/if}
-        </div>
-        <BigFigure
-          class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:col-span-full wide:h-[clamp(104px,21.5dvh,270px)]"
-          value={reading
-            ? ""
-            : `${view.amount < 0 ? "−" : ""}${digits(Math.abs(view.amount))}`}
-          spoken={reading
-            ? "Loading"
-            : `${view.amount < 0 ? "minus " : ""}Rp ${digits(Math.abs(view.amount))}`}
-          instant={dragging || quiet || !!draft}
-        />
-        <div class="caption across mb-3.5">
-          <p>{reading ? "" : view.note}</p>
-          {#if view.income > 0 && !reading}
-            <p class="text-blue-text">+ Rp {digits(view.income)}</p>
-          {/if}
-        </div>
-        <!-- A click on a date leaves the focus in the form beside it -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div
-          class="across min-h-0"
-          bind:clientHeight={room}
-          on:mousedown={(e) => draft && e.preventDefault()}
-        >
-          <MonthCalendar
-            bind:this={calendar}
-            {month}
-            {days}
-            selected={draft ? 0 : selected}
-            lit={pointed || (wide ? draftDay || selected : 0)}
-            {todayKey}
-            {growing}
-            height={wide && room ? room - WEEKDAYS : 0}
-            on:pick={(e) => pickDay(e.detail.day, e.detail.dragging)}
-            on:point={(e) => pointInCalendar(e.detail)}
-          />
-        </div>
-      {/if}
-    </section>
-
-    <div class="list min-w-0 pt-5" bind:this={side} inert={wide && showForm}>
+    <div class="pt-5 wide:pt-0" slot="side">
       {#if !missing || rows.length > 0}
         <MonthList
           rows={shownRows}
@@ -741,7 +741,7 @@
         />
       {/if}
     </div>
-  </div>
+  </PageFrame>
 
   <TransactionForm
     bind:this={form}
@@ -781,54 +781,6 @@
     padding: 12px 0;
     color: var(--color-blue-text);
     font-size: 15px !important;
-  }
-
-  /* One screen: the figure and the calendar fill its height, the list beside
-     them scrolls by itself. Under 530px of height the page scrolls after all. */
-  @media (width >= 64rem) {
-    .month {
-      display: grid;
-      height: max(530px, calc(100dvh - var(--bar)));
-      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--aside);
-      /* Over the space that the layout keeps around other pages */
-      margin: -8px calc(-1 * var(--gutter)) -56px;
-    }
-
-    .figures {
-      display: grid;
-      grid-row: 1 / -1;
-      grid-template: auto auto auto minmax(0, 1fr) / auto minmax(0, 1fr);
-      /* The boxes of the lowest dates are higher than their ink */
-      overflow: clip;
-      padding: 8px var(--gutter) 12px;
-      border-right: 1px solid var(--color-rule-strong);
-    }
-
-    .figures .caption:not(.across) {
-      align-items: center;
-      justify-content: flex-end;
-    }
-
-    .across {
-      grid-column: 1 / -1;
-    }
-
-    .checklist {
-      padding: 20px var(--gutter) 12px;
-    }
-
-    .list {
-      grid-row: 2;
-      grid-column: 2;
-      overflow: hidden auto;
-      padding: 0 var(--gutter) 40px;
-      scrollbar-color: var(--color-rule-strong) transparent;
-      scrollbar-width: thin;
-    }
-
-    .checklist {
-      grid-column: 2;
-    }
   }
 
   /* Galaxy Fold cover (280px) */

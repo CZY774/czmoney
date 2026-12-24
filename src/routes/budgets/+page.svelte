@@ -20,6 +20,7 @@
   import { readPageCache, writePageCache } from "$lib/stores/pageCache";
   import { toast } from "$lib/stores/toast";
   import BigFigure from "$lib/components/BigFigure.svelte";
+  import PageFrame from "$lib/components/PageFrame.svelte";
   import { digits, typedAmount } from "$lib/utils/amount";
   import { displayFontReady, fitStyle, shapeFor } from "$lib/utils/elasticType";
   import { localMonthString } from "$lib/utils/localDate";
@@ -59,6 +60,13 @@
   let scale = { max: 0, step: 1 };
   let dragging = false;
 
+  // From 1024px the budget being changed stands beside the names, and the
+  // figure is about the one under the mouse
+  let innerWidth = 0;
+  let pointed = "";
+  let quiet = false;
+  $: wide = innerWidth >= 1024;
+
   let heading: HTMLElement;
   let width = 0;
   let height = 0;
@@ -95,7 +103,8 @@
     })
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 
-  $: left = list.reduce((sum, b) => sum + b.limit - b.spent, 0);
+  $: opened = list.find((b) => b.id === open);
+  $: seen = wide ? (list.find((b) => b.id === pointed) ?? opened) : undefined;
   $: view = !loaded
     ? { caption: "", amount: null, note: "" }
     : list.length === 0
@@ -104,16 +113,34 @@
           amount: expenses.reduce((sum, row) => sum + Number(row.amount), 0),
           note: "No category has a limit yet",
         }
-      : {
-          caption: `${left < 0 ? "Over" : "Left in"} all budgets, in Rp`,
-          amount: Math.abs(left),
-          note:
-            left <= 0
-              ? "Every rupiah of the limits is spent"
-              : daysLeft === 1
-                ? `Rp ${digits(left)} for the last day of ${monthName}`
-                : `Rp ${digits(left / daysLeft)} a day for the next ${daysLeft} days`,
-        };
+      : seen
+        ? describe(seen.limit - seen.spent, seen)
+        : describe(list.reduce((sum, b) => sum + b.limit - b.spent, 0));
+
+  /** What is left in all budgets, or in one of them */
+  function describe(left: number, one?: (typeof list)[number]) {
+    const over = left < 0;
+    const caption = one
+      ? `${over ? "Over on" : "Left for"} ${one.name}, in Rp`
+      : `${over ? "Over" : "Left in"} all budgets, in Rp`;
+    let note = `Rp ${digits(left / daysLeft)} a day for the next ${daysLeft} days`;
+    if (one && over)
+      note = `Rp ${digits(one.spent)} spent of Rp ${digits(one.limit)}`;
+    else if (left <= 0)
+      note = `Every rupiah of the ${one ? "limit" : "limits"} is spent`;
+    else if (daysLeft === 1)
+      note = `Rp ${digits(left)} for the last day of ${monthName}`;
+    return { caption, amount: Math.abs(left), note };
+  }
+
+  async function pointAt(id: string) {
+    if (id === pointed || (id && !wide)) return;
+    pointed = id;
+    // The figure changes at once, then rolls again for a change of a limit
+    quiet = true;
+    await tick();
+    quiet = pointed !== "";
+  }
 
   $: unlimited = categories
     .filter((c) => !c.archived && !budgets.some((b) => b.category_id === c.id))
@@ -228,6 +255,19 @@
       });
   }
 
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape" || !wide || !open) return;
+    const word = document.getElementById(`budget-${open}`);
+    open = "";
+    word?.focus({ preventScroll: true });
+  }
+
+  /** Typing goes on at the end: the figure over the field has no cursor */
+  function toEnd(event: Event) {
+    const field = event.currentTarget as HTMLInputElement;
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+
   function change(next: Budget[]) {
     budgets = next;
     edits++;
@@ -307,6 +347,12 @@
     scale = scaleFor(draft.limit, spentIn[id] ?? 0);
     open = id;
   }
+
+  const dayName = (key: string) =>
+    new Date(`${key}T00:00:00`).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+    });
 
   type FieldEvent = Event & { currentTarget: HTMLInputElement };
 
@@ -394,188 +440,238 @@
   <title>Budgets - CZmoneY</title>
 </svelte:head>
 
-<div
-  class="mx-auto max-w-[1040px] wide:grid wide:grid-cols-[7fr_5fr] wide:gap-x-16"
->
-  <section class="min-w-0" aria-labelledby="h-budgets">
-    <div class="flex min-h-11 items-center justify-between gap-4">
-      <h1 id="h-budgets" bind:this={heading} tabindex="-1">Budgets</h1>
-      <p class="text-[15px] text-ink-2">{monthName} {now.getFullYear()}</p>
-    </div>
+<svelte:window bind:innerWidth on:keydown={onKeydown} />
 
-    {#if !loaded && !loading}
-      <p class="max-w-prose py-10 text-ink-2">
-        Couldn't load your budgets. Check your connection.
+{#snippet limitField()}
+  <input
+    id="budget-limit"
+    type="text"
+    inputmode="numeric"
+    autocomplete="off"
+    value={draft.limit ? digits(draft.limit) : ""}
+    disabled={offline}
+    on:focus={(e) => wide && toEnd(e)}
+    on:click={(e) => wide && toEnd(e)}
+    on:input={(e) => (draft.limit = typedAmount(e.currentTarget, MAX_DIGITS))}
+    on:change={() => commit(true)}
+  />
+{/snippet}
+
+{#snippet editor(b: { id: string; name: string })}
+  <input
+    type="range"
+    min={scale.step}
+    max={scale.max}
+    step={scale.step}
+    value={draft.limit}
+    disabled={offline}
+    aria-label="Monthly limit for {b.name}"
+    aria-valuetext="Rp {digits(draft.limit)}"
+    on:input={drag}
+    on:change={() => commit()}
+  />
+  <div class="fields">
+    {#if !wide}
+      <label class="min-w-0 flex-1">Monthly limit{@render limitField()}</label>
+    {/if}
+    <label class="w-[72px] flex-none"
+      >Alert at %<input
+        id="budget-alert"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        maxlength="3"
+        value={draft.alert || ""}
+        disabled={offline}
+        on:input={typeAlert}
+        on:change={() => commit()}
+      /></label
+    >
+    <button
+      type="button"
+      class="action"
+      disabled={offline}
+      aria-label="Remove the limit for {b.name}"
+      on:click={() => removeLimit(b.id, b.name)}>Remove</button
+    >
+  </div>
+  {#if offline}
+    <p class="pt-3 text-sm text-ink-2">Changing a limit needs a connection.</p>
+  {/if}
+{/snippet}
+
+<PageFrame labelledby="h-budgets">
+  <div
+    class="flex min-h-11 items-center justify-between gap-4 wide:justify-start"
+  >
+    <h1 id="h-budgets" bind:this={heading} tabindex="-1">Budgets</h1>
+    <p class="text-[15px] text-ink-2">{monthName} {now.getFullYear()}</p>
+  </div>
+
+  {#if !loaded && !loading}
+    <p class="max-w-prose py-10 text-ink-2">
+      Couldn't load your budgets. Check your connection.
+    </p>
+  {:else if deviceRead}
+    <p class="caption">{view.caption}</p>
+    <BigFigure
+      class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36 wide:h-[clamp(104px,21.5dvh,270px)]"
+      value={view.amount === null ? "" : digits(view.amount)}
+      spoken={view.amount === null ? "Loading" : `Rp ${digits(view.amount)}`}
+      instant={dragging || quiet}
+    />
+    <p class="caption">{view.note}</p>
+  {/if}
+
+  {#if loaded && list.length > 0}
+    <!-- Letters past the line are what is left if the month were even -->
+    <div
+      class="budgets"
+      class:dragging
+      style:--today="{(today / lastDay) * 100}%"
+    >
+      <p class="day" class:early={today * 2 < lastDay}>
+        Day {today} of {lastDay}
       </p>
-    {:else if deviceRead}
-      <p class="caption">{view.caption}</p>
-      <BigFigure
-        class="mt-1 mb-2 h-[clamp(72px,12.3dvh,104px)] md:h-36"
-        value={view.amount === null ? "" : digits(view.amount)}
-        spoken={view.amount === null ? "Loading" : `Rp ${digits(view.amount)}`}
-        instant={dragging}
-      />
-      <p class="caption">{view.note}</p>
-    {/if}
-
-    {#if loaded && list.length > 0}
-      <!-- Letters past the line are what is left if the month were even -->
-      <div
-        class="budgets"
-        class:dragging
-        style:--today="{(today / lastDay) * 100}%"
-        bind:clientWidth={width}
-      >
-        <p class="day" class:early={today * 2 < lastDay}>
-          Day {today} of {lastDay}
-        </p>
-        <ul>
-          {#each list as b (b.id)}
-            <li>
-              <button
-                type="button"
-                id="budget-{b.id}"
-                class="budget"
-                aria-expanded={open === b.id}
-                aria-label="{b.name}, {Math.round(b.used)}% used, Rp {digits(
-                  Math.abs(b.limit - b.spent),
-                )} {b.over ? 'over' : 'left of'} Rp {digits(b.limit)}{b.near
-                  ? ', past your alert'
-                  : ''}"
-                on:click={() => (open === b.id ? (open = "") : edit(b.id))}
-              >
-                <span class="word" bind:clientHeight={height}>
-                  <b style={words[b.name]}>{b.name.toUpperCase()}</b>
-                  <span
-                    class="fill"
-                    class:over={b.over}
-                    style:--used="{Math.min(100, b.used)}%"
-                    ><b style={words[b.name]}>{b.name.toUpperCase()}</b></span
-                  >
-                  <i></i>
-                </span>
-                <span class="line">
-                  <span class="left" class:over={b.over} class:near={b.near}>
-                    {#if b.over}
-                      Over by {digits(b.spent - b.limit)}
-                    {:else}
-                      {digits(b.limit - b.spent)} left
-                    {/if}
-                  </span>
-                  <span>{Math.round(b.used)}% of {digits(b.limit)}</span>
-                </span>
-              </button>
-
-              {#if open === b.id}
-                <div
-                  class="editor"
-                  transition:slide={{ duration: calm() ? 0 : 200 }}
-                  on:introend={(e) => showWhole(e.currentTarget)}
-                >
-                  <input
-                    type="range"
-                    min={scale.step}
-                    max={scale.max}
-                    step={scale.step}
-                    value={draft.limit}
-                    disabled={offline}
-                    aria-label="Monthly limit for {b.name}"
-                    aria-valuetext="Rp {digits(draft.limit)}"
-                    on:input={drag}
-                    on:change={() => commit()}
-                  />
-                  <div class="fields">
-                    <label class="min-w-0 flex-1"
-                      >Monthly limit<input
-                        id="budget-limit"
-                        type="text"
-                        inputmode="numeric"
-                        autocomplete="off"
-                        value={draft.limit ? digits(draft.limit) : ""}
-                        disabled={offline}
-                        on:input={(e) =>
-                          (draft.limit = typedAmount(
-                            e.currentTarget,
-                            MAX_DIGITS,
-                          ))}
-                        on:change={() => commit(true)}
-                      /></label
-                    >
-                    <label class="w-[72px] flex-none"
-                      >Alert at %<input
-                        id="budget-alert"
-                        type="text"
-                        inputmode="numeric"
-                        autocomplete="off"
-                        maxlength="3"
-                        value={draft.alert || ""}
-                        disabled={offline}
-                        on:input={typeAlert}
-                        on:change={() => commit()}
-                      /></label
-                    >
-                    <button
-                      type="button"
-                      class="action"
-                      disabled={offline}
-                      aria-label="Remove the limit for {b.name}"
-                      on:click={() => removeLimit(b.id, b.name)}>Remove</button
-                    >
-                  </div>
-                  {#if offline}
-                    <p class="pt-3 text-sm text-ink-2">
-                      Changing a limit needs a connection.
-                    </p>
-                  {/if}
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        <p class="pt-2 text-sm text-ink-2">
-          Open a budget to change its limit.
-        </p>
-      </div>
-    {/if}
-  </section>
-
-  {#if loaded && unlimited.length > 0}
-    <section class="min-w-0 pt-12 wide:pt-0" aria-labelledby="h-unlimited">
-      <h2
-        id="h-unlimited"
-        class="flex min-h-11 items-center text-xl font-semibold"
-      >
-        No limit yet
-      </h2>
-      {#if offline}
-        <p class="pb-2 text-sm text-ink-2">
-          Setting a limit needs a connection.
-        </p>
-      {/if}
-      <ul>
-        {#each unlimited as category (category.id)}
-          <li class="flex min-h-15 items-center justify-between gap-4">
-            <p class="min-w-0">
-              <span class="block truncate">{category.name}</span>
-              <span class="block text-sm text-ink-2"
-                >{category.spent > 0
-                  ? `Rp ${digits(category.spent)} spent`
-                  : "Nothing spent"}</span
-              >
-            </p>
+      <ul bind:clientWidth={width} on:pointerleave={() => pointAt("")}>
+        {#each list as b (b.id)}
+          <li class:dim={seen && seen.id !== b.id}>
             <button
               type="button"
-              class="action"
-              disabled={offline}
-              aria-label="Set a limit for {category.name}"
-              on:click={() => setLimit(category)}>Set a limit</button
+              id="budget-{b.id}"
+              class="budget"
+              aria-expanded={open === b.id}
+              aria-label="{b.name}, {Math.round(b.used)}% used, Rp {digits(
+                Math.abs(b.limit - b.spent),
+              )} {b.over ? 'over' : 'left of'} Rp {digits(b.limit)}{b.near
+                ? ', past your alert'
+                : ''}"
+              on:pointerenter={(e) =>
+                e.pointerType === "mouse" && pointAt(b.id)}
+              on:click={() => (open === b.id ? (open = "") : edit(b.id))}
             >
+              <span class="word" bind:clientHeight={height}>
+                <b style={words[b.name]}>{b.name.toUpperCase()}</b>
+                <span
+                  class="fill"
+                  class:over={b.over}
+                  style:--used="{Math.min(100, b.used)}%"
+                  ><b style={words[b.name]}>{b.name.toUpperCase()}</b></span
+                >
+                <i></i>
+              </span>
+              <span class="line">
+                <span class="left" class:over={b.over} class:near={b.near}>
+                  {#if b.over}
+                    Over by {digits(b.spent - b.limit)}
+                  {:else}
+                    {digits(b.limit - b.spent)} left
+                  {/if}
+                </span>
+                <span>{Math.round(b.used)}% of {digits(b.limit)}</span>
+              </span>
+            </button>
+
+            {#if open === b.id && !wide}
+              <div
+                class="editor"
+                transition:slide={{ duration: calm() ? 0 : 200 }}
+                on:introend={(e) => showWhole(e.currentTarget)}
+              >
+                {@render editor(b)}
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
-    </section>
+      <p class="pt-2 text-sm text-ink-2 wide:hidden">
+        Open a budget to change its limit.
+      </p>
+    </div>
   {/if}
-</div>
+
+  <svelte:fragment slot="side">
+    {#if wide && opened}
+      <section class="pt-2" aria-labelledby="h-open">
+        <div class="flex min-h-11 items-center justify-between gap-4">
+          <h2 id="h-open" class="min-w-0 truncate text-xl font-semibold">
+            {opened.name}
+          </h2>
+          <button type="button" class="action" on:click={() => (open = "")}
+            >Close</button
+          >
+        </div>
+        <label class="limit"
+          >Limit each month, in Rp
+          <BigFigure
+            class="h-[76px]"
+            value={digits(draft.limit)}
+            spoken=""
+            instant
+          />
+          {@render limitField()}
+        </label>
+        {@render editor(opened)}
+        <h3 class="caption flex justify-between pt-8">
+          Spent in {monthName} <span>{digits(opened.spent)}</span>
+        </h3>
+        <ul>
+          {#each expenses.filter((row) => row.category_id === open) as row (row.id)}
+            <li class="flex gap-4 py-2.5">
+              <span class="min-w-0 flex-1 break-words"
+                >{row.description || "No description"}
+                <span class="pl-2 text-sm whitespace-nowrap text-ink-3"
+                  >{dayName(row.txn_date)}</span
+                ></span
+              >
+              <span class="flex-none">{digits(Number(row.amount))}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {:else if loaded && unlimited.length > 0}
+      <section class="pt-12 wide:pt-2" aria-labelledby="h-unlimited">
+        <h2
+          id="h-unlimited"
+          class="flex min-h-11 items-center text-xl font-semibold"
+        >
+          No limit yet
+        </h2>
+        {#if offline}
+          <p class="pb-2 text-sm text-ink-2">
+            Setting a limit needs a connection.
+          </p>
+        {/if}
+        <ul>
+          {#each unlimited as category (category.id)}
+            <li class="flex min-h-15 items-center justify-between gap-4">
+              <p class="min-w-0">
+                <span class="block truncate">{category.name}</span>
+                <span class="block text-sm text-ink-2"
+                  >{category.spent > 0
+                    ? `Rp ${digits(category.spent)} spent`
+                    : "Nothing spent"}</span
+                >
+              </p>
+              <button
+                type="button"
+                class="action"
+                disabled={offline}
+                aria-label="Set a limit for {category.name}"
+                on:click={() => setLimit(category)}>Set a limit</button
+              >
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if !opened && loaded && list.length > 0}
+      <p class="hidden pt-4 text-sm text-ink-2 wide:block">
+        Open a budget to change its limit and see what is in it.
+      </p>
+    {/if}
+  </svelte:fragment>
+</PageFrame>
 
 <style>
   h1 {
@@ -749,6 +845,7 @@
   .fields {
     display: flex;
     align-items: flex-end;
+    justify-content: space-between;
     gap: 16px;
   }
 
@@ -787,6 +884,78 @@
     .word {
       height: 80px;
     }
+  }
+
+  /* The names share the height of the screen */
+  @media (width >= 64rem) {
+    .budgets {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    .budgets ul {
+      display: grid;
+      min-height: 0;
+      flex: 1;
+      grid-auto-rows: minmax(60px, 240px);
+      overflow: hidden auto;
+      scrollbar-color: var(--color-rule-strong) transparent;
+      scrollbar-width: thin;
+    }
+
+    .budgets li {
+      transition: opacity 0.15s;
+    }
+
+    .budgets li.dim {
+      opacity: 0.35;
+    }
+
+    .budget {
+      display: flex;
+      height: 100%;
+      flex-direction: column;
+      padding: 4px 0 8px;
+      outline-offset: -2px;
+    }
+
+    .word {
+      height: auto;
+      min-height: 0;
+      flex: 1;
+    }
+
+    .word i {
+      top: -4px;
+    }
+  }
+
+  /* The field lies over the figure: it takes typing, pasting and focus */
+  .limit {
+    position: relative;
+    display: block;
+    border-bottom: 1px solid var(--color-rule-strong);
+    padding-bottom: 8px;
+    font-size: 15px;
+  }
+
+  .limit :global(.figure) {
+    margin-top: 4px;
+    color: var(--color-foreground);
+  }
+
+  .limit input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    cursor: text;
+    opacity: 0;
+  }
+
+  .limit:has(:focus-visible) {
+    border-color: var(--color-ring);
+    box-shadow: 0 1px var(--color-ring);
   }
 
   /* Galaxy Fold cover (280px) */
